@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Konspecter named in the Windows files:** `Konspecter.exe`, the `.msi` and the installer
+  show Konspecter as the publisher, with a copyright and a home page, instead of a bare name.
+  The build is still unsigned, so Kaspersky may report it as `PDM:Trojan.Win32.Generic`: the
+  README says how to check the file and let it run.
 - **Folders in lower kebab case:** the desktop app names the folders it makes for tags the way it
   names files, so `#My_Notes#Коллекции` is `my-notes/kollektsii/` and a folder never meets one
   that differs only in case on another system. The sidebar shows the tags as you wrote them,

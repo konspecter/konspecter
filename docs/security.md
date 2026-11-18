@@ -209,6 +209,8 @@ necessary cookies, lists them on `/privacy#cookies`, and says so in a cookie not
   status and duration only. `KONSPECTER_MAIL_TRANSPORT=log` writes emails (with their codes)
   to the log and is for development only; the server warns when it is on.
 - The desktop app is not code-signed yet; signing keys belong in CI secrets (release work).
+  Unsigned, the Windows build can be taken for malware by behaviour-based antivirus checks
+  (Kaspersky: `PDM:Trojan.Win32.Generic`); `docs/release.md` says what to do after a release.
 
 ## Reporting a problem
 

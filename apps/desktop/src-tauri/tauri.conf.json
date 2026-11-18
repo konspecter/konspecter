@@ -43,6 +43,9 @@
     "active": true,
     "targets": "all",
     "category": "Productivity",
+    "publisher": "Konspecter",
+    "copyright": "Copyright (c) 2026 Dmitry Taynov",
+    "homepage": "https://konspecter.com",
     "shortDescription": "Local-first conspects in Markdown",
     "icon": [
       "icons/32x32.png",

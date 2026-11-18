@@ -114,9 +114,23 @@ passphrase. So, before upgrading the server:
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | macOS (Developer ID)       | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | signs and notarizes: Gatekeeper opens the app without a warning                     |
 | macOS (self-signed)        | `MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PASSWORD`                                                                          | until there is a Developer ID; see below. Ignored once `APPLE_CERTIFICATE` is set   |
-| Windows                    | code-signing certificate (`tauri.conf.json` `bundle.windows`)                                                              | unsigned builds trigger SmartScreen                                                 |
+| Windows                    | code-signing certificate (`tauri.conf.json` `bundle.windows`)                                                              | unsigned builds trigger SmartScreen and antivirus guesses; see below                |
 | Android (required)         | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`                                                                     | the release key; see below. Without it the Android build, and so the release, fails |
 | Desktop updates (optional) | `TAURI_SIGNING_PRIVATE_KEY`                                                                                                | only if the Tauri updater is enabled                                                |
+
+### Windows builds without a signature
+
+Until the Windows build is signed, behaviour-based antivirus checks may take it for malware:
+Kaspersky reports the `.msi`, the `-setup.exe` and `Konspecter.exe` as
+`PDM:Trojan.Win32.Generic` (`PDM` is its behaviour monitor; `Generic` names no malware
+family). The executable carries the publisher, copyright and version from `tauri.conf.json`
+(`bundle.publisher`, `bundle.copyright`), so it is not anonymous, but only a signature
+builds a reputation that carries from release to release. After each release, until then:
+
+1. Look the three files up on [Kaspersky OpenTip](https://opentip.kaspersky.com/) and, where the
+   verdict is not clean, use **Submit to reanalyze**.
+2. If they are still blocked, write to Kaspersky support (request type "Malware", topic "False
+   positive") with the release URL and the files in a ZIP with the password `infected`.
 
 ### The Android release key
 

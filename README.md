@@ -303,6 +303,14 @@ Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/Konspecter.app`. 
 for your login password to use "Konspecter WebCrypto Master Key", enter it and click **Always
 Allow**; once is enough, updates included.
 
+The Windows app is not code-signed yet. Windows SmartScreen may say it protected your PC: click
+**More info → Run anyway**. Kaspersky may report the installer and `Konspecter.exe` as
+`PDM:Trojan.Win32.Generic`. That is a guess from how the app behaves (it reads and writes your
+notes folder and keeps the sync sign-in in Windows Credential Manager), not a virus it has found.
+If you downloaded the file from the [releases page](https://github.com/konspecter/konspecter/releases),
+compare its SHA-256 (`certutil -hashfile <file> SHA256`) with the one GitHub shows next to it,
+then restore it from Kaspersky's quarantine and add it to the exclusions.
+
 Conspects are stored in:
 
 ```text
