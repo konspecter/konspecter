@@ -87,15 +87,24 @@ export function isUntitledStem(stem: string): boolean {
  * scripts are kept as they are.
  */
 export function slugFor(title: string): string {
-  const latin = Array.from(title.toLowerCase(), (char) => CYRILLIC[char] ?? char)
+  const slug = kebabFor(title);
+  return slug === "" ? UNTITLED : slug;
+}
+
+/**
+ * Text in lower kebab case, the way `slugFor` makes it ("My_Notes" →
+ * "my-notes", "Коллекции" → "kollektsii"), at most 80 characters; "" when
+ * nothing is left. Folders made for tags are named so (`tagFolderName`).
+ */
+export function kebabFor(text: string): string {
+  const latin = Array.from(text.toLowerCase(), (char) => CYRILLIC[char] ?? char)
     .join("")
     .normalize("NFD")
     .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
     .normalize("NFC");
   const slug = latin.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
   // Count code points, not UTF-16 units, so no character is cut in half.
-  const cut = Array.from(slug).slice(0, 80).join("").replace(/-+$/, "");
-  return cut === "" ? UNTITLED : cut;
+  return Array.from(slug).slice(0, 80).join("").replace(/-+$/, "");
 }
 
 /** Whether a file name stem is the slug, or the slug made unique ("hello-mir-2"). */

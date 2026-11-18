@@ -140,6 +140,12 @@ The desktop application uses a real folder of Markdown files:
 └── ...
 ```
 
+Folders follow the tags: a conspect lives in the folder of its first tag chain, so
+`#Java#Collections` is `java/collections/`. Konspecter names the folders it makes in lower
+kebab case (`#My_Notes` is `my-notes/`, `#Коллекции` is `kollektsii/`), so the same folder
+works on macOS, Windows and Linux. The sidebar still shows your tags as you wrote them, and a
+folder you already have, such as `Java/` or `My Notes/`, is used as it is.
+
 They can be opened alongside the tools you already use — VS Code, Vim, Git, other Markdown tools. Konspecter should fit into your workflow, not lock you into its own database format.
 
 #### Several folders at once

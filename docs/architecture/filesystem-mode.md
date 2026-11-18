@@ -212,8 +212,11 @@ rules in `domain/note/folders.ts`): a note's folder is its **first tag chain**.
   Folder names become tag names with what a tag cannot hold as `_` (`My Notes` →
   `My_Notes`); a folder whose name gives no tag (`2024/`) leaves its files alone.
 - **App → disk:** a new note is created in its chain's folder, and a save that changes the
-  first chain moves the file there, keeping its name (numbered if taken). Existing folders
-  are reused whatever their case. The folder a move or a deletion leaves empty is removed,
+  first chain moves the file there, keeping its name (numbered if taken). New folders are
+  named in lower kebab case like file names (`tagFolderName`: `#My_Notes#Коллекции` →
+  `my-notes/kollektsii/`), so no two folders differ only in case on any system; the tags
+  keep their spelling. An existing folder is reused when its kebab form is the tag's
+  (`Java/` for `#java`, `My Notes/` for `#my_notes`). The folder a move or a deletion leaves empty is removed,
   with its parents left empty (`folder_remove_empty_dir`; a `.DS_Store` does not count).
   A save that keeps the chain never moves a file.
 - **Reformatting:** when a folder opens with files that have tags but sit elsewhere

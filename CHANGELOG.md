@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Folders in lower kebab case:** the desktop app names the folders it makes for tags the way it
+  names files, so `#My_Notes#Коллекции` is `my-notes/kollektsii/` and a folder never meets one
+  that differs only in case on another system. The sidebar shows the tags as you wrote them,
+  and folders you already have are used as they are.
+
 ## 0.16.1 — 2026-11-13
 
 - **Lists go on from any line in Markdown mode:** Enter on a line a list item wrapped onto starts

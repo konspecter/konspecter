@@ -6,6 +6,7 @@ import {
   inChainFolder,
   pathChain,
   sameChain,
+  tagFolderName,
   withFolderChain,
   withFolderTags,
 } from "./folders";
@@ -49,20 +50,42 @@ describe("folders as tag chains", () => {
     expect(inChainFolder("x.md", note("x.md", "no tags"))).toBe(true);
     expect(inChainFolder("x.md", note("x.md", "#go"))).toBe(false);
     expect(inChainFolder("My Notes/x.md", note("My Notes/x.md", "#my_notes"))).toBe(true);
+    expect(inChainFolder("my-notes/x.md", note("my-notes/x.md", "#My_Notes"))).toBe(true);
+    expect(inChainFolder("kollektsii/x.md", note("kollektsii/x.md", "#Коллекции"))).toBe(true);
+    expect(inChainFolder("2024/x.md", note("2024/x.md", "no tags"))).toBe(false);
+  });
+
+  it.each([
+    ["java", "java"],
+    ["Java", "java"],
+    ["My_Notes", "my-notes"],
+    ["DistributedSystems", "distributedsystems"],
+    ["Коллекции", "kollektsii"],
+    ["Café-Notes", "cafe-notes"],
+    ["___", "___"],
+  ])("keeps the tag %s in the folder %s", (tag, folder) => {
+    expect(tagFolderName(tag)).toBe(folder);
   });
 
   it("lists every folder level of the files", () => {
     expect([...foldersOf(["a/b/c.md", "a/d.md", "e.md"])].sort()).toEqual(["a", "a/b"]);
   });
 
-  it("finds the folder for a chain, reusing folders whose names give its tags", () => {
-    const folders = ["Java", "Java/Collections", "My Notes", "go"];
+  it("finds the folder for a chain, reusing folders for its tags", () => {
+    const folders = ["Java", "Java/Collections", "My Notes", "go", "kollektsii"];
     expect(chainFolder("java#collections", folders)).toBe("Java/Collections/");
-    expect(chainFolder("java#Streams", folders)).toBe("Java/Streams/");
     expect(chainFolder("my_notes", folders)).toBe("My Notes/");
-    expect(chainFolder("folder1#folder2", folders)).toBe("folder1/folder2/");
-    expect(chainFolder("collections", folders)).toBe("collections/");
+    expect(chainFolder("My-Notes", folders)).toBe("My Notes/");
+    expect(chainFolder("Коллекции", folders)).toBe("kollektsii/");
     expect(chainFolder("", folders)).toBe("");
+  });
+
+  it("names new folders in lower kebab case", () => {
+    const folders = ["Java"];
+    expect(chainFolder("java#Streams", folders)).toBe("Java/streams/");
+    expect(chainFolder("Folder1#Sub_Folder", folders)).toBe("folder1/sub-folder/");
+    expect(chainFolder("#Конспекты#Сети", folders)).toBe("konspekty/seti/");
+    expect(chainFolder("collections", folders)).toBe("collections/");
   });
 });
 
@@ -106,6 +129,13 @@ describe("withFolderTags", () => {
       "jvm",
     ]);
     expect(frontmatterTags(withFolderTags("x.md", placed, "java/x.md") ?? "")).toEqual(["jvm"]);
+  });
+
+  it("follows a file moved out of a kebab-case folder for its chain", () => {
+    const placed = "---\ntags:\n  - My_Notes\n---\n\n# X";
+    expect(frontmatterTags(withFolderTags("go/x.md", placed, "my-notes/x.md") ?? "")).toEqual([
+      "go",
+    ]);
   });
 
   it("leaves a moved file that was not in its chain's folder", () => {

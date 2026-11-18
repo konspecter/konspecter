@@ -1,6 +1,7 @@
 # ADR-013: In File Mode the folders follow the tags
 
-Status: accepted (2026-10-05). Extends [ADR-004](ADR-004-filesystem-mode.md); keeps
+Status: accepted (2026-10-05); amended 2026-11-18 (folders the app makes are in lower
+kebab case, point 3). Extends [ADR-004](ADR-004-filesystem-mode.md); keeps
 [ADR-002](ADR-002-markdown-source-of-truth.md) (the Markdown document is the source of
 truth).
 
@@ -32,9 +33,13 @@ tagged `folder1` and `folder2`, and a conspect titled "File 1" with those tags i
    follows it.
 3. **The app moves files when the chain changes.** A new note is created in its chain's
    folder. A save that changes the first chain moves the file into the new chain's folder,
-   keeping its name (numbered if taken there). Folders are made as needed and reused
-   whatever their case (`Java/` holds `#java`); a folder a move or a deletion leaves empty is
-   removed (a Finder `.DS_Store` does not count). A save that keeps the chain never moves a
+   keeping its name (numbered if taken there). Folders are made as needed, named in **lower
+   kebab case** the way file names are (`#My_Notes#Коллекции` → `my-notes/kollektsii/`), so
+   a folder synced between macOS, Windows and Linux never meets a `Java/` beside a `java/`.
+   The tags keep their spelling in the document and the tree. An existing folder is reused
+   when its name in kebab case is the tag's (`Java/` holds `#java`, `My Notes/` holds
+   `#my_notes`); a folder a move or a deletion leaves empty is removed (a Finder `.DS_Store`
+   does not count). A save that keeps the chain never moves a
    file, so a file left elsewhere stays there.
 4. **Reformatting is asked, once.** When an opened folder has files with tags outside their
    chain's folder, the app asks whether to reformat the collection: yes moves them all. Either

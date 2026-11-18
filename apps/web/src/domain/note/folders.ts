@@ -1,12 +1,49 @@
 import { frontmatterTags, setFrontmatterTags } from "../document/document";
 import { parseTagChain } from "../tag/tags";
+import { kebabFor } from "./file-name";
 import { noteWrittenTags, readNote, type ReadNote } from "./note";
 
 /**
  * File Mode keeps the folder tree and the tag tree the same: a note's folder
  * is its first tag chain, `java/collections/maps.md` ⇄ `#java#collections`
- * (ADR-013). These are the rules, without any file access.
+ * (ADR-013). Folders the app makes are named in lower kebab case
+ * (`#My_Notes` → `my-notes/`); the tags keep their spelling. These are the
+ * rules, without any file access.
  */
+
+/**
+ * The name of the folder a tag is kept in: the tag in lower kebab case, as
+ * file names are (`My_Notes` → `my-notes`, `Коллекции` → `kollektsii`), or
+ * the tag as written when that leaves nothing.
+ */
+export function tagFolderName(tag: string): string {
+  return kebabFor(tag) || tag;
+}
+
+/**
+ * Whether a folder named `folder` is the one for `tag`: their kebab forms
+ * are the same, so `java/`, `Java/` and `My Notes/` (for `#my_notes`) all
+ * count, and a disk that ignores case never gets a second one.
+ */
+function holdsTag(folder: string, tag: string): boolean {
+  return tagFolderName(folder) === tagFolderName(tag);
+}
+
+/** The tags of a chain as written, in order: `#Java#util` → `Java`, `util`; none for "". */
+function chainSpellings(chain: string): string[] {
+  const trimmed = chain.trim().replace(/^#/, "");
+  return trimmed === "" ? [] : trimmed.split("#");
+}
+
+/** Whether the folders of `path` are those of `chain`, one tag per level. */
+function inFolderOf(path: string, chain: string): boolean {
+  const folders = path.split("/").slice(0, -1);
+  const tags = chainSpellings(chain);
+  return (
+    folders.length === tags.length &&
+    folders.every((folder, index) => holdsTag(folder, tags[index] ?? ""))
+  );
+}
 
 /**
  * A folder's name as a tag name: everything a tag cannot hold becomes `_`
@@ -47,8 +84,7 @@ export function sameChain(a: string, b: string): boolean {
 
 /** Whether the file at `path` is in the folder its note's first chain names. */
 export function inChainFolder(path: string, read: ReadNote): boolean {
-  const chain = pathChain(path);
-  return chain !== null && sameChain(chain, placingChain(read));
+  return inFolderOf(path, placingChain(read));
 }
 
 /** Every folder that holds one of the files, at every level (`a/b/c.md` → `a`, `a/b`). */
@@ -63,25 +99,20 @@ export function foldersOf(paths: Iterable<string>): Set<string> {
 
 /**
  * The folder for a chain, ending in "/" ("" for none): at each level an
- * existing folder whose name gives that tag (ignoring case, as tags do) is
- * used, and a new one is named after the tag as the chain writes it.
+ * existing folder for that tag (`holdsTag`: `Java/` for `#java`) is used,
+ * and a new one is named in lower kebab case (`tagFolderName`).
  */
 export function chainFolder(chain: string, folders: Iterable<string>): string {
-  const parsed = parseTagChain(chain);
-  if (!parsed) return "";
-  const spellings = chain.trim().replace(/^#/, "").split("#");
+  if (!parseTagChain(chain)) return "";
   const known = [...folders];
   let folder = "";
-  parsed.tags.forEach((tag, index) => {
+  for (const tag of chainSpellings(chain)) {
     const existing = known.find((candidate) => {
       const slash = candidate.lastIndexOf("/") + 1;
-      return (
-        candidate.slice(0, slash) === folder &&
-        folderTagName(candidate.slice(slash))?.toLowerCase() === tag.name
-      );
+      return candidate.slice(0, slash) === folder && holdsTag(candidate.slice(slash), tag);
     });
-    folder = `${existing ?? folder + (spellings[index] ?? tag.name)}/`;
-  });
+    folder = `${existing ?? folder + tagFolderName(tag)}/`;
+  }
   return folder;
 }
 
@@ -122,8 +153,7 @@ export function withFolderTags(path: string, markdown: string, movedFrom?: strin
   let next = markdown;
   try {
     if (movedFrom !== undefined) {
-      const before = pathChain(movedFrom);
-      if (before !== null && sameChain(before, current) && !sameChain(chain, current)) {
+      if (inFolderOf(movedFrom, current) && !inFolderOf(path, current)) {
         next = withFolderChain(markdown, chain, current);
       }
     } else if (current === "" && chain !== "") {

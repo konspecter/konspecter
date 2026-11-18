@@ -331,6 +331,18 @@ describe("FolderStore with folders following tags", () => {
     expect(folder.files.has("Folder1/folder2/file-1.md")).toBe(true);
   });
 
+  it("names the folders it makes in lower kebab case, and the tags stay as written", async () => {
+    const { folder, store } = await setup();
+
+    const note = await store.create("# Plan\n\n#My_Work#Сети", now);
+
+    expect(note.id).toBe("my-work/seti/plan.md");
+    expect((await store.tags()).map(({ tag }) => tag.name)).toEqual(["my_work", "сети"]);
+    expect(folder.files.get(note.id)?.text).toMatch(/\n#My_Work#Сети$/);
+    expect(await store.misplaced()).toEqual([]);
+    expect(folder.files.has("my-work/seti/plan.md")).toBe(true);
+  });
+
   it("moves a file when a save changes its chain, and removes the folder left empty", async () => {
     const { folder, store } = await setup();
     folder.edit("java/note.md", "# Note");
