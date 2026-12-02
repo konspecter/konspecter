@@ -2302,56 +2302,6 @@ kbd {
   font-size: 14px;
 }
 
-.dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: grid;
-  place-items: center;
-  padding: var(--gutter);
-  background: color-mix(in srgb, var(--color-fg) 30%, transparent);
-}
-
-.dialog {
-  width: min(24rem, 100%);
-  padding: 1.25rem 1.5rem;
-  border-radius: 12px;
-  background: var(--color-bg);
-  color: var(--color-fg);
-  font-family: var(--font-ui);
-  box-shadow: 0 10px 40px var(--color-shadow);
-}
-
-.dialog h2 {
-  margin: 0 0 1rem;
-  font-size: 18px;
-}
-
-/* The title, and the close button in the top right corner. */
-.dialog-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin: -0.25rem -0.75rem 1rem 0;
-}
-
-.dialog-header h2 {
-  margin: 0;
-}
-
-.dialog-message {
-  margin: -0.25rem 0 0;
-  color: var(--color-muted);
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-.dialog-actions {
-  justify-content: flex-end;
-  margin-top: 1.25rem;
-}
-
 /* Where a new conspect goes: one button per folder, its name above its path. */
 .folder-choices {
   display: grid;
@@ -2397,11 +2347,6 @@ kbd {
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* The alias field fills the dialog. */
-.dialog.connect-form {
-  max-width: none;
 }
 
 .shortcuts {
@@ -2988,10 +2933,6 @@ kbd {
 }
 
 /* Scanning the account site's QR code: the camera's view, square, above the hint. */
-.scan-dialog {
-  width: min(26rem, 100%);
-}
-
 .scan-video {
   display: block;
   width: 100%;

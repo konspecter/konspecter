@@ -1,6 +1,5 @@
-import { useEffect, useId, useRef, type KeyboardEvent } from "react";
-import { createPortal } from "react-dom";
 import { t } from "../i18n/i18n";
+import { Dialog } from "./Dialog";
 
 type ConfirmDialogProps = {
   title: string;
@@ -16,10 +15,9 @@ type ConfirmDialogProps = {
 };
 
 /**
- * Asks before something that cannot be undone. The app's own dialog, not the
- * browser's `confirm()`, which the desktop and mobile web views do not all
- * show. Cancel has the focus, so Enter does not destroy anything by accident;
- * Escape and a click outside cancel. Focus stays inside while it is open.
+ * Asks before going ahead, in the app's own `Dialog`. The confirming button
+ * comes first and has the focus, so Enter goes ahead; Escape and a click
+ * outside cancel.
  */
 export function ConfirmDialog({
   title,
@@ -30,62 +28,26 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  const titleId = useId();
-  const messageId = useId();
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const confirmRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    const previous = document.activeElement;
-    cancelRef.current?.focus();
-    return () => {
-      if (previous instanceof HTMLElement) previous.focus();
-    };
-  }, []);
-
-  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      onCancel();
-    } else if (event.key === "Tab") {
-      // Two buttons: Tab and Shift+Tab move between them.
-      event.preventDefault();
-      (document.activeElement === cancelRef.current ? confirmRef : cancelRef).current?.focus();
-    }
-  }
-
-  return createPortal(
-    <div className="dialog-backdrop" onClick={onCancel}>
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={messageId}
-        className="dialog"
-        onKeyDown={handleKeyDown}
-        onClick={(event) => {
-          event.stopPropagation();
-        }}
-      >
-        <h2 id={titleId}>{title}</h2>
-        <p id={messageId} className="dialog-message">
-          {message}
-        </p>
-        <div className="actions dialog-actions">
-          <button ref={cancelRef} type="button" className="button" onClick={onCancel}>
-            {cancelLabel}
-          </button>
+  return (
+    <Dialog
+      role="alertdialog"
+      title={title}
+      description={message}
+      onClose={onCancel}
+      actions={
+        <>
           <button
-            ref={confirmRef}
             type="button"
             className={danger ? "button button-danger" : "button button-primary"}
             onClick={onConfirm}
           >
             {confirmLabel}
           </button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+          <button type="button" className="button" onClick={onCancel}>
+            {cancelLabel}
+          </button>
+        </>
+      }
+    />
   );
 }

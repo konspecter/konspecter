@@ -601,7 +601,8 @@ function DeviceRow({
 /**
  * Asks before a device is disconnected and wiped, naming it and saying what
  * goes. Rendered open by the server, a plain box without JavaScript; with it,
- * a modal dialog. Cancel (the focus) and Escape go back to the list.
+ * a modal dialog in the app's look (dialog.css): Wipe first, with the focus,
+ * then Cancel; Escape goes back to the list.
  */
 function WipeDialog({ device }: { device: Device }) {
   const { t } = useT();
@@ -625,7 +626,7 @@ function WipeDialog({ device }: { device: Device }) {
     <dialog
       ref={ref}
       open
-      className="wipe-dialog"
+      className="dialog wipe-dialog"
       aria-labelledby={titleId}
       aria-describedby={textId}
       onCancel={(event) => {
@@ -633,25 +634,32 @@ function WipeDialog({ device }: { device: Device }) {
         void navigate(back, { replace: true, preventScrollReset: true });
       }}
     >
-      <h3 id={titleId}>{t("settings.devices.wipeTitle", { name: device.name })}</h3>
-      <p id={textId} className="settings-text">
-        {t("settings.devices.wipeText", { name: device.name })}
-      </p>
-      <Form method="post" action={pathname} className="actions">
+      <div className="dialog-header">
+        <h3 id={titleId} className="dialog-title">
+          {t("settings.devices.wipeTitle", { name: device.name })}
+        </h3>
+      </div>
+      <div className="dialog-body">
+        <p id={textId} className="dialog-message">
+          {t("settings.devices.wipeText", { name: device.name })}
+        </p>
+      </div>
+      <Form method="post" action={pathname} className="dialog-actions">
         <input type="hidden" name="id" value={device.id} />
         <input type="hidden" name="name" value={device.name} />
-        <Link to={back} replace preventScrollReset className="button" autoFocus>
-          {t("settings.devices.wipeCancel")}
-        </Link>
         <button
           type="submit"
           name="intent"
           value="wipe"
           className="button button-danger"
           disabled={navigation.state === "submitting"}
+          autoFocus
         >
           {busy ? t("auth.working") : t("settings.devices.wipeConfirm")}
         </button>
+        <Link to={back} replace preventScrollReset className="button">
+          {t("settings.devices.wipeCancel")}
+        </Link>
       </Form>
     </dialog>
   );

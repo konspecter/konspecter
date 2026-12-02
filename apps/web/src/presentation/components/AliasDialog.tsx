@@ -1,8 +1,8 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useId, useRef, useState } from "react";
 import { folderLabel, type LibraryFolder } from "../app/library";
 import { useErrorMessage } from "../hooks/use-error-message";
 import { t } from "../i18n/i18n";
+import { Dialog } from "./Dialog";
 
 /** Matches the native side's limit. */
 const MAX_ALIAS = 100;
@@ -20,7 +20,6 @@ export function AliasDialog({
   onSave: (alias: string | null) => Promise<void>;
   onCancel: () => void;
 }) {
-  const titleId = useId();
   const fieldId = useId();
   const hintId = useId();
   const field = useRef<HTMLInputElement>(null);
@@ -29,75 +28,56 @@ export function AliasDialog({
   const [failure, setFailure] = useState<unknown>(null);
   const failureText = useErrorMessage(failure);
 
+  // The dialog has focused the field by now: the name is selected to type over.
   useEffect(() => {
-    const previous = document.activeElement;
-    field.current?.focus();
     field.current?.select();
-    return () => {
-      if (previous instanceof HTMLElement) previous.focus();
-    };
   }, []);
 
-  function handleKeyDown(event: KeyboardEvent<HTMLFormElement>) {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      onCancel();
-    }
-  }
-
-  return createPortal(
-    <div className="dialog-backdrop" onClick={onCancel}>
-      <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="dialog connect-form"
-        onKeyDown={handleKeyDown}
-        onClick={(event) => {
-          event.stopPropagation();
-        }}
-        onSubmit={(event) => {
-          event.preventDefault();
-          setSaving(true);
-          setFailure(null);
-          onSave(alias.trim() === "" ? null : alias.trim()).catch((error: unknown) => {
-            setFailure(error);
-            setSaving(false);
-          });
-        }}
-      >
-        <h2 id={titleId}>{t("settings.library.aliasTitle", { folder: folderLabel(folder) })}</h2>
-        <label htmlFor={fieldId}>{t("settings.library.aliasLabel")}</label>
-        <input
-          ref={field}
-          id={fieldId}
-          type="text"
-          maxLength={MAX_ALIAS}
-          placeholder={folderLabel({ ...folder, alias: null })}
-          aria-describedby={hintId}
-          value={alias}
-          onChange={(event) => {
-            setAlias(event.target.value);
-          }}
-        />
-        <p id={hintId} className="dialog-message">
-          {t("settings.library.aliasHint")}
-        </p>
-        {failureText !== null && (
-          <p role="alert" className="inline-error">
-            {failureText}
-          </p>
-        )}
-        <div className="actions dialog-actions">
-          <button type="button" className="button" onClick={onCancel}>
-            {t("app.cancel")}
-          </button>
+  return (
+    <Dialog
+      title={t("settings.library.aliasTitle", { folder: folderLabel(folder) })}
+      onClose={onCancel}
+      onSubmit={() => {
+        setSaving(true);
+        setFailure(null);
+        onSave(alias.trim() === "" ? null : alias.trim()).catch((error: unknown) => {
+          setFailure(error);
+          setSaving(false);
+        });
+      }}
+      actions={
+        <>
           <button type="submit" className="button button-primary" disabled={saving}>
             {t("settings.library.aliasSave")}
           </button>
-        </div>
-      </form>
-    </div>,
-    document.body,
+          <button type="button" className="button" onClick={onCancel}>
+            {t("app.cancel")}
+          </button>
+        </>
+      }
+    >
+      <label htmlFor={fieldId}>{t("settings.library.aliasLabel")}</label>
+      <input
+        ref={field}
+        id={fieldId}
+        type="text"
+        enterKeyHint="done"
+        maxLength={MAX_ALIAS}
+        placeholder={folderLabel({ ...folder, alias: null })}
+        aria-describedby={hintId}
+        value={alias}
+        onChange={(event) => {
+          setAlias(event.target.value);
+        }}
+      />
+      <p id={hintId} className="dialog-message">
+        {t("settings.library.aliasHint")}
+      </p>
+      {failureText !== null && (
+        <p role="alert" className="inline-error">
+          {failureText}
+        </p>
+      )}
+    </Dialog>
   );
 }

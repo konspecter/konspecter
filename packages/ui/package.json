@@ -10,6 +10,7 @@
     "./fonts.css": "./src/fonts.css",
     "./base.css": "./src/base.css",
     "./controls.css": "./src/controls.css",
+    "./dialog.css": "./src/dialog.css",
     "./icons": "./src/icons.tsx",
     "./password-input": "./src/password-input.tsx",
     "./viewport": "./src/viewport.ts"

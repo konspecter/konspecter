@@ -1003,7 +1003,7 @@ describe("a note", () => {
     expect(dialog).toHaveAccessibleDescription(
       "“Java Collections” will be deleted. This cannot be undone.",
     );
-    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    expect(within(dialog).getByRole("button", { name: "Delete" })).toHaveFocus();
     expect(await store.get("java")).toEqual(javaNote);
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
 
@@ -1395,7 +1395,7 @@ describe("tags", () => {
       expect(dialog).toHaveAccessibleDescription(
         "“Untagged” will be deleted. This cannot be undone.",
       );
-      expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus();
+      expect(within(dialog).getByRole("button", { name: "Delete" })).toHaveFocus();
       await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
       expect(await store.get("plain")).toBeDefined();
 

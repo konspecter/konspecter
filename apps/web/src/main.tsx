@@ -49,6 +49,7 @@ import "@konspecter/ui/fonts.css";
 import "@konspecter/ui/tokens.css";
 import "@konspecter/ui/base.css";
 import "@konspecter/ui/controls.css";
+import "@konspecter/ui/dialog.css";
 import "./presentation/app/app.css";
 
 showStage("scripts");

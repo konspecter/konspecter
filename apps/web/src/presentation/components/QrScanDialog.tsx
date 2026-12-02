@@ -1,8 +1,8 @@
-import { CloseIcon } from "@konspecter/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { parseConnectLink, type ConnectLink } from "../../domain/sync/connect-link";
 import { cameraDenied, scanQrCodes } from "../../infrastructure/camera/qr-scanner";
 import { t } from "../i18n/i18n";
+import { Dialog } from "./Dialog";
 
 /**
  * The camera, looking for the QR code the account site shows to connect an
@@ -25,24 +25,12 @@ export function QrScanDialog({
   error: string | null;
 }) {
   const video = useRef<HTMLVideoElement>(null);
-  const close = useRef<HTMLButtonElement>(null);
   const [problem, setProblem] = useState<"denied" | "unavailable" | null>(null);
   const [otherCode, setOtherCode] = useState(false);
   const latestOnLink = useRef(onLink);
   useEffect(() => {
     latestOnLink.current = onLink;
   });
-
-  useEffect(() => {
-    close.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [onClose]);
 
   const scanning = !connecting && error === null;
   useEffect(() => {
@@ -71,63 +59,45 @@ export function QrScanDialog({
   }, [scanning]);
 
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="scan-title"
-        className="dialog scan-dialog"
-        onClick={(event) => {
-          event.stopPropagation();
-        }}
-      >
-        <div className="dialog-header">
-          <h2 id="scan-title">{t("sync.scanTitle")}</h2>
+    <Dialog
+      title={t("sync.scanTitle")}
+      onClose={onClose}
+      closeButton
+      className="dialog-wide"
+      actions={
+        error === null ? undefined : (
           <button
-            ref={close}
             type="button"
-            className="icon-button"
-            aria-label={t("app.close")}
-            title={t("app.close")}
-            onClick={onClose}
+            className="button button-primary"
+            onClick={() => {
+              setOtherCode(false);
+              onRetry();
+            }}
           >
-            <CloseIcon />
+            {t("sync.scanAgain")}
           </button>
-        </div>
-        {problem === null && (
-          <video ref={video} className="scan-video" muted playsInline aria-hidden="true" />
-        )}
-        <p className="setting-hint" role="status">
-          {problem === "denied"
-            ? t("sync.cameraDenied")
-            : problem === "unavailable"
-              ? t("sync.cameraUnavailable")
-              : connecting
-                ? t("sync.connecting")
-                : otherCode
-                  ? t("sync.scanOther")
-                  : t("sync.scanHint")}
+        )
+      }
+    >
+      {problem === null && (
+        <video ref={video} className="scan-video" muted playsInline aria-hidden="true" />
+      )}
+      <p className="dialog-message" role="status">
+        {problem === "denied"
+          ? t("sync.cameraDenied")
+          : problem === "unavailable"
+            ? t("sync.cameraUnavailable")
+            : connecting
+              ? t("sync.connecting")
+              : otherCode
+                ? t("sync.scanOther")
+                : t("sync.scanHint")}
+      </p>
+      {error !== null && (
+        <p role="alert" className="inline-error">
+          {error}
         </p>
-        {error !== null && (
-          <>
-            <p role="alert" className="inline-error">
-              {error}
-            </p>
-            <div className="actions">
-              <button
-                type="button"
-                className="button"
-                onClick={() => {
-                  setOtherCode(false);
-                  onRetry();
-                }}
-              >
-                {t("sync.scanAgain")}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+      )}
+    </Dialog>
   );
 }

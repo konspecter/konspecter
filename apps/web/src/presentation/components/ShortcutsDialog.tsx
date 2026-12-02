@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment } from "react";
 import { formatKeys, shortcutGroups, type ShortcutName } from "../app/shortcuts";
 import { t } from "../i18n/i18n";
-import { CloseIcon } from "@konspecter/ui/icons";
+import { Dialog } from "./Dialog";
 
 /**
  * The shortcut registry as a definition list, one row per action (the dialog
@@ -28,44 +28,9 @@ export function ShortcutList({ only }: { only?: readonly ShortcutName[] }) {
 }
 
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    close.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [onClose]);
-
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="shortcuts-title"
-        className="dialog"
-        onClick={(event) => {
-          event.stopPropagation();
-        }}
-      >
-        <div className="dialog-header">
-          <h2 id="shortcuts-title">{t("shortcuts.title")}</h2>
-          <button
-            ref={close}
-            type="button"
-            className="icon-button"
-            aria-label={t("app.close")}
-            title={t("app.close")}
-            onClick={onClose}
-          >
-            <CloseIcon />
-          </button>
-        </div>
-        <ShortcutList />
-      </div>
-    </div>
+    <Dialog title={t("shortcuts.title")} onClose={onClose} closeButton className="dialog-wide">
+      <ShortcutList />
+    </Dialog>
   );
 }

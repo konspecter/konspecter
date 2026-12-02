@@ -72,8 +72,8 @@ The interface speaks English and Russian ([i18n](i18n.md)). The account site sha
   the size of a Details button; kept per device, `konspecter.recentColors`; the pick is written
   to the frontmatter's `color` through `NoteEditor`'s `edit` and saved at once), properties, download or export (open externally and show in
   folder in File Mode), delete. Delete asks first in the app's own dialog
-  (`ConfirmDialog.tsx`: Cancel focused, Escape cancels), since the browser's `confirm()` is
-  not shown by every web view. Smaller (12px) and quieter (`--color-faint`, still WCAG AA)
+  (`ConfirmDialog.tsx`), since the browser's `confirm()` is not shown by every web view.
+  Smaller (12px) and quieter (`--color-faint`, still WCAG AA)
   than the rest of the app.
 - **Top bar:** All notes (`/`) right before the search box, always (the list is what the search
   filters); the search box (centre), the theme toggle and the editor mode button to its
@@ -422,6 +422,17 @@ not go back to its reading position; the last location the app reopens keeps no 
 - **Colours** are soft tokens on `:root` with a dark set (`packages/ui/src/tokens.css`): no pure white,
   black, red, green or blue. The dark set is a dark grey with a slight yellow shade, not near
   black.
+- **Dialogs** (`Dialog.tsx`, the look in `packages/ui/src/dialog.css`, shared with the site):
+  every question, warning and tool asks in the app's own dialog, never the browser's `alert()`,
+  `confirm()` or `prompt()`, which not every web view shows. Three blocks: the title (with a
+  close button when there is no Cancel), the content, and the buttons at the right with the
+  positive one first. The focus goes to the first field, else to the positive button, so Enter
+  goes ahead; Tab goes round inside; Escape, a click outside and Android's back button close it,
+  and the focus goes back where it was. A small card over a dimmed page; up to 760px wide it
+  fills the screen with 16px text and 48px fields and buttons (iOS does not zoom into a field),
+  the buttons right after the content so the keyboard does not cover them. `ConfirmDialog`,
+  `LinkDialog`, `AliasDialog`, `FolderChooser`, `ShortcutsDialog` and `QrScanDialog` are built
+  on it.
 - **Focus:** text fields, the search box and the editors show focus by their background or
   caret, never an outline box. Buttons and links keep a focus ring for keyboard users.
 - The whole window is used at any size; the note column is at most 720px wide with room on

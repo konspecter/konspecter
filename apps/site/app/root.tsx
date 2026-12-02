@@ -3,6 +3,7 @@ import "@konspecter/ui/fonts.css";
 import "@konspecter/ui/tokens.css";
 import "@konspecter/ui/base.css";
 import "@konspecter/ui/controls.css";
+import "@konspecter/ui/dialog.css";
 import { stopFocusZoom } from "@konspecter/ui/viewport";
 import { useEffect, type ReactNode } from "react";
 import {

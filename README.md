@@ -189,6 +189,10 @@ The back button (or the back gesture) works inside the app: it closes an open se
 sidebar or a dialog, then goes back to the page you came from, and from a conspect back to the
 list. Only on the list, with nowhere further back, does it leave the app.
 
+On a phone, a dialog (a link's address, a question before deleting) fills the screen, with
+larger text, fields and buttons that are easy to tap; the buttons stay right under the content,
+above the keyboard.
+
 On a phone, a tag's list (tap a tag's name in the sidebar) comes grouped: first the
 conspects of the tag itself, then those of every tag below it, each group under a thin line
 with the tag's name; the deeper the tag, the further in its conspects sit. Tap a name in a
@@ -372,6 +376,11 @@ front of the word stays.
 
 `⌘⇧V` (`Ctrl+Shift+V` elsewhere) pastes the clipboard as plain text, without its formatting. In
 the macOS desktop app it is **Edit → Paste and Match Style**; in Safari that item is `⌥⇧⌘V`.
+
+When Konspecter asks something (a link's address, a folder's name, whether to delete a
+conspect), it opens a small dialog of its own: the question, then the buttons at the right,
+the one that goes ahead first. `Enter` goes ahead, `Esc` or a click outside cancels, and `Tab`
+moves between the field and the buttons without leaving the dialog.
 
 ---
 

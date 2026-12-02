@@ -406,9 +406,7 @@ export function Layout({
       setShowShortcuts(false);
       return true;
     }
-    // A page's own dialog gets Escape on itself: a confirmation (an
-    // alertdialog) listens on its own element, the others on the window it
-    // bubbles up to.
+    // A page's own dialog gets Escape on itself, where it listens for it.
     const dialog = document.querySelector("[role='dialog'], [role='alertdialog']");
     if (dialog) {
       dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
