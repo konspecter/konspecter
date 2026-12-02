@@ -17,6 +17,7 @@ import { ChevronIcon, CopyIcon, ExternalIcon } from "@konspecter/ui/icons";
 import { OUTLINE_DEPTH } from "../../domain/document/outline";
 import { openInBrowser } from "../../infrastructure/desktop/desktop";
 import { reportError } from "../app/errors";
+import { matchesShortcut } from "../app/shortcuts";
 import { InIsland } from "../components/island-slot";
 import { LinkDialog } from "../components/LinkDialog";
 import { NO_FIND, type NoteFind } from "../components/note-find";
@@ -110,6 +111,9 @@ type Tool = {
 
 /** A transaction that writes a tag taken from the suggestions: it does not offer them again. */
 const TAG_TAKEN = "tagTaken";
+
+/** The Link tool's shortcut, as `matchesShortcut` reads it. */
+const LINK_KEYS = "Mod+K";
 
 const TOOLBAR_KEY = "konspecter.toolbar";
 const LAST_TOOL_KEY = "konspecter.toolbar.last";
@@ -275,6 +279,8 @@ export const TextEditor = memo(function TextEditor({
   const onLeaveRef = useRef(onLeave);
   // The keys of the tag suggestions, before the editor's own.
   const tagKeys = useRef<(event: KeyboardEvent) => boolean>(() => false);
+  // The Link tool's shortcut, which opens a dialog and so is not in the editor's keymap.
+  const linkKeys = useRef<(event: KeyboardEvent) => boolean>(() => false);
   const [arrive] = useState(() => arrival);
   const [editorState, setEditorState] = useState(() => {
     const state = createTextEditorState(initialDoc, { titleFromFirstLine });
@@ -348,7 +354,7 @@ export const TextEditor = memo(function TextEditor({
         const tool: unknown = transaction.getMeta(TOOL_USED);
         if (typeof tool === "string") noteToolUsed(tool as TextKey);
       },
-      handleKeyDown: (_view, event) => tagKeys.current(event),
+      handleKeyDown: (_view, event) => tagKeys.current(event) || linkKeys.current(event),
       handleDOMEvents: {
         focus: () => {
           report(true);
@@ -579,7 +585,7 @@ export const TextEditor = memo(function TextEditor({
     {
       id: "tool.link",
       label: t("tool.link"),
-      title: t("tool.link"),
+      title: `${t("tool.link")} (${LINK_KEYS.replace("+", "-")})`,
       content: <LinkIcon />,
       pressed: linkActive,
       disabled: editorState.selection.empty && !linkActive,
@@ -593,6 +599,15 @@ export const TextEditor = memo(function TextEditor({
   const pinnedId = inEffect.find((id) => id === lastUsed) ?? inEffect[0] ?? lastUsed;
   const pinned = tools.find((tool) => tool.id === pinnedId) ?? tools[0];
   const shown = folded ? tools.filter((tool) => tool === pinned) : tools;
+  const linkTool = tools.find((tool) => tool.id === "tool.link");
+  // Taken even when there is nothing to link, so the browser does not move to its search bar.
+  useEffect(() => {
+    linkKeys.current = (event) => {
+      if (!matchesShortcut(LINK_KEYS, event)) return false;
+      if (linkTool && !linkTool.disabled) applyTool(linkTool);
+      return true;
+    };
+  });
 
   return (
     <div ref={containerRef} className="text-editor" onFocus={handleFocus} onBlur={handleBlur}>

@@ -255,6 +255,34 @@ describe("text mode", () => {
     expect(save()).toContain("Read the docs");
   });
 
+  it("links and unlinks the selection with Mod-K", async () => {
+    const { save } = renderEditor("Read the docs");
+
+    await userEvent.click(textBox());
+    const text = within(textBox()).getByText("Read the docs").firstChild as Text;
+    document.getSelection()?.setBaseAndExtent(text, 9, text, 13);
+    document.dispatchEvent(new Event("selectionchange"));
+    await userEvent.keyboard("{Control>}k{/Control}");
+
+    const dialog = screen.getByRole("dialog", { name: "Add a link" });
+    await userEvent.keyboard("https://example.com/docs{Enter}");
+    expect(dialog).not.toBeInTheDocument();
+    expect(save()).toContain("Read the [docs](https://example.com/docs)");
+
+    await userEvent.keyboard("{Control>}k{/Control}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(save()).toContain("Read the docs");
+  });
+
+  it("opens no link dialog for Mod-K without a selection", async () => {
+    renderEditor("Read the docs");
+
+    await userEvent.click(textBox());
+    await userEvent.keyboard("{Control>}k{/Control}");
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("adds no link when its dialog is cancelled", async () => {
     localStorage.setItem("konspecter.toolbar", "open");
     const { onChange } = renderEditor("Read the docs");
