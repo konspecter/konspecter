@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.0 — 2026-12-02
 
 - **Konspecter named in the Windows files:** `Konspecter.exe`, the `.msi` and the installer
   show Konspecter as the publisher, with a copyright and a home page, instead of a bare name.
@@ -10,6 +10,22 @@
   names files, so `#My_Notes#Коллекции` is `my-notes/kollektsii/` and a folder never meets one
   that differs only in case on another system. The sidebar shows the tags as you wrote them,
   and folders you already have are used as they are.
+- **Links made faster:** the Link tool asks for the address in the app's own dialog, so it works in
+  the desktop app too, and `⌘K` (`Ctrl+K` elsewhere) opens it in the Text editor. Paste a web
+  address over selected text in either editor and the text becomes a link to it.
+- **One dialog for every question:** confirmations and questions share one styled dialog, its
+  positive button first and focused, so `Enter` goes ahead. On a phone it fills the screen, with
+  text and buttons large enough that iOS does not zoom in. The account site's wipe dialog looks
+  the same.
+- **Paste as plain text on macOS:** `⌘⇧V` in the desktop app pastes text without its formatting,
+  as Paste and Match Style in the Edit menu.
+- **Rows slide when moved:** `Alt+↑`/`Alt+↓` slides the rows into place in both editors instead
+  of jumping, unless the system asks for reduced motion.
+- **Lists go on in long notes:** Enter on a list item continues the list even before Markdown mode
+  has finished reading a long note, and numbers the items after it correctly.
+- **Security updates:** the account site, the desktop app and the build tools move to versions
+  past new security advisories (React Router, the `url` and `cookie` crates, and packages the
+  tools use).
 
 ## 0.16.1 — 2026-11-13
 
