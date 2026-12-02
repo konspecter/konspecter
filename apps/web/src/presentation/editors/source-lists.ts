@@ -1,4 +1,4 @@
-import { syntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { ChangeSpec, EditorState, Text } from "@codemirror/state";
 import type { Command } from "@codemirror/view";
 
@@ -8,9 +8,15 @@ type SyntaxNode = ReturnType<typeof syntaxTree>["topNode"];
 const ORDERED = /^(\d+)([.)])( *)/;
 const BULLET = /^([-+*])( {1,4}\[[ xX]\])?( +)/;
 
-/** The list item whose paragraph (a task's text too) holds `pos`; null elsewhere. */
+/**
+ * The list item whose paragraph (a task's text too) holds `pos`; null elsewhere.
+ * CodeMirror parses a long note in the background, and on a busy machine even a
+ * short one may not be parsed yet: the note is parsed to its end first, as the
+ * items after this one are renumbered too.
+ */
 function itemParagraph(state: EditorState, pos: number): SyntaxNode | null {
-  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1); node;) {
+  const tree = ensureSyntaxTree(state, state.doc.length, Infinity) ?? syntaxTree(state);
+  for (let node: SyntaxNode | null = tree.resolveInner(pos, -1); node;) {
     const parent: SyntaxNode | null = node.parent;
     if (parent?.name === "ListItem")
       return node.name === "Paragraph" || node.name === "Task" ? parent : null;
