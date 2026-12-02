@@ -5,6 +5,8 @@
 mod folder;
 mod library;
 mod log;
+#[cfg(target_os = "macos")]
+mod menu;
 
 use folder::{Changed, FileContents, FileEntry, Folder, FolderError};
 use library::{FolderInfo, Library, LibraryError};
@@ -521,6 +523,11 @@ pub fn run() {
             }
             if let Ok(mut state) = app.state::<LibraryState>().0.lock() {
                 *state = library;
+            }
+            #[cfg(target_os = "macos")]
+            {
+                app.set_menu(menu::build(app.handle())?)?;
+                app.on_menu_event(menu::handle);
             }
             Ok(())
         })

@@ -2141,6 +2141,7 @@ dependencies = [
  "ignore",
  "keyring",
  "notify-debouncer-mini",
+ "objc2",
  "open",
  "serde",
  "serde_json",

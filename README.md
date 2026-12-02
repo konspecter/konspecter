@@ -370,6 +370,9 @@ your eyes (they simply jump if your system asks for reduced motion).
 editors: any spaces and punctuation right before the cursor go with the word, and the space in
 front of the word stays.
 
+`⌘⇧V` (`Ctrl+Shift+V` elsewhere) pastes the clipboard as plain text, without its formatting. In
+the macOS desktop app it is **Edit → Paste and Match Style**; in Safari that item is `⌥⇧⌘V`.
+
 ---
 
 ## Development

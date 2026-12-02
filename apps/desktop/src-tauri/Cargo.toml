@@ -25,6 +25,9 @@ keyring = { version = "3", features = ["apple-native", "windows-native", "sync-s
 ignore = "0.4.33"
 dunce = "1"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+
 [profile.release]
 codegen-units = 1
 lto = true
