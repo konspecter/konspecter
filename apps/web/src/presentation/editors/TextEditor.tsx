@@ -18,6 +18,7 @@ import { OUTLINE_DEPTH } from "../../domain/document/outline";
 import { openInBrowser } from "../../infrastructure/desktop/desktop";
 import { reportError } from "../app/errors";
 import { InIsland } from "../components/island-slot";
+import { LinkDialog } from "../components/LinkDialog";
 import { NO_FIND, type NoteFind } from "../components/note-find";
 import { revealHeading, type HeadingTarget } from "../components/note-heading";
 import { CaretTagSuggestions } from "../components/TagSuggestions";
@@ -294,6 +295,8 @@ export const TextEditor = memo(function TextEditor({
   );
   const [folded, setFolded] = useState(initialFolded);
   const [lastUsed, setLastUsed] = useState(initialLastUsed);
+  /** The link dialog is open, asking for the selection's address. */
+  const [linking, setLinking] = useState(false);
   /** A tool was used, from the toolbar or by its shortcut. */
   const noteToolUsed = useCallback((id: TextKey) => {
     setLastUsed(id);
@@ -551,8 +554,8 @@ export const TextEditor = memo(function TextEditor({
   function handleLink() {
     const view = viewRef.current;
     if (!view) return;
-    const href = isLinkActive(view.state) ? null : window.prompt(t("editor.linkAddress"));
-    run(linkCommand(href?.trim() ?? null));
+    if (isLinkActive(view.state)) run(linkCommand(null));
+    else setLinking(true);
   }
 
   function applyTool(tool: Tool) {
@@ -595,6 +598,18 @@ export const TextEditor = memo(function TextEditor({
     <div ref={containerRef} className="text-editor" onFocus={handleFocus} onBlur={handleBlur}>
       <div ref={mountRef} />
       <CaretTagSuggestions completion={tagCompletion} at={tagListAt} />
+      {linking && (
+        <LinkDialog
+          onAdd={(href) => {
+            setLinking(false);
+            run(linkCommand(href));
+          }}
+          onCancel={() => {
+            setLinking(false);
+            viewRef.current?.focus();
+          }}
+        />
+      )}
       {link && (
         <button
           ref={caretButtonRef}

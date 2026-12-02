@@ -231,6 +231,46 @@ describe("text mode", () => {
     expect(save()).toBe("---\ntitle: plain bold\n---\n\nplain **bold**");
   });
 
+  it("links the selection to the address typed in its dialog, and unlinks it", async () => {
+    localStorage.setItem("konspecter.toolbar", "open");
+    const { save } = renderEditor("Read the docs");
+
+    await userEvent.click(textBox());
+    const text = within(textBox()).getByText("Read the docs").firstChild as Text;
+    document.getSelection()?.setBaseAndExtent(text, 9, text, 13);
+    document.dispatchEvent(new Event("selectionchange"));
+    await userEvent.click(screen.getByRole("button", { name: "Link" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Add a link" });
+    const add = within(dialog).getByRole("button", { name: "Add link" });
+    expect(add).toBeDisabled();
+    await userEvent.keyboard("https://example.com/docs{Enter}");
+
+    expect(dialog).not.toBeInTheDocument();
+    expect(textBox()).toHaveFocus();
+    expect(save()).toContain("Read the [docs](https://example.com/docs)");
+
+    await userEvent.click(screen.getByRole("button", { name: "Link" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(save()).toContain("Read the docs");
+  });
+
+  it("adds no link when its dialog is cancelled", async () => {
+    localStorage.setItem("konspecter.toolbar", "open");
+    const { onChange } = renderEditor("Read the docs");
+
+    await userEvent.click(textBox());
+    const text = within(textBox()).getByText("Read the docs").firstChild as Text;
+    document.getSelection()?.setBaseAndExtent(text, 9, text, 13);
+    document.dispatchEvent(new Event("selectionchange"));
+    await userEvent.click(screen.getByRole("button", { name: "Link" }));
+    await userEvent.keyboard("https://example.com{Escape}");
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(textBox()).toHaveFocus();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("folds to one tool and its toggle, and unfolds to all of them", async () => {
     renderEditor("Some text");
 
