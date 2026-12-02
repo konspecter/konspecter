@@ -43,6 +43,12 @@ describe("Enter in a list in the source editor", () => {
     expect(enter(before)).toBe(after);
   });
 
+  it("goes on in a list past the part of a long note parsed so far", () => {
+    const long = "A paragraph of text.\n\n".repeat(400);
+    expect(enter(`${long}- one|\n- two`)).toBe(`${long}- one\n- |\n- two`);
+    expect(enter(`${long}1. one\n   wraps|\n2. two`)).toBe(`${long}1. one\n   wraps\n2. |\n3. two`);
+  });
+
   it("numbers the new item and the ones after it", () => {
     expect(enter("1. one\n   wraps|\n2. two\n3. three\n\n5. five")).toBe(
       "1. one\n   wraps\n2. |\n3. two\n4. three\n\n5. five",

@@ -1,4 +1,4 @@
-import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import { forceParsing, syntaxTree } from "@codemirror/language";
 import type { ChangeSpec, EditorState, Text } from "@codemirror/state";
 import type { Command } from "@codemirror/view";
 
@@ -8,15 +8,9 @@ type SyntaxNode = ReturnType<typeof syntaxTree>["topNode"];
 const ORDERED = /^(\d+)([.)])( *)/;
 const BULLET = /^([-+*])( {1,4}\[[ xX]\])?( +)/;
 
-/**
- * The list item whose paragraph (a task's text too) holds `pos`; null elsewhere.
- * CodeMirror parses a long note in the background, and on a busy machine even a
- * short one may not be parsed yet: the note is parsed to its end first, as the
- * items after this one are renumbered too.
- */
+/** The list item whose paragraph (a task's text too) holds `pos`; null elsewhere. */
 function itemParagraph(state: EditorState, pos: number): SyntaxNode | null {
-  const tree = ensureSyntaxTree(state, state.doc.length, Infinity) ?? syntaxTree(state);
-  for (let node: SyntaxNode | null = tree.resolveInner(pos, -1); node;) {
+  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1); node;) {
     const parent: SyntaxNode | null = node.parent;
     if (parent?.name === "ListItem")
       return node.name === "Paragraph" || node.name === "Task" ? parent : null;
@@ -76,6 +70,11 @@ function renumber(item: SyntaxNode, number: number, doc: Text): ChangeSpec[] {
  * where the item does, and a loose list stays loose. Elsewhere it does nothing.
  */
 export const continueWrappedItem: Command = (view) => {
+  // CodeMirror parses a long note in the background, and on a busy machine even a
+  // short one may not be parsed yet. The note is parsed to its end into the view's
+  // state, for the items after this one that are renumbered, and for CodeMirror's
+  // own command, which runs on the state this leaves when this one does nothing.
+  forceParsing(view, view.state.doc.length, Infinity);
   const { state } = view;
   const { ranges, main } = state.selection;
   if (ranges.length > 1 || !main.empty) return false;
