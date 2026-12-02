@@ -37,6 +37,13 @@ describe("pasting a web address over a selection in the source editor", () => {
     );
   });
 
+  it("links a selection past the part of a long note parsed so far", () => {
+    const long = "A paragraph of text.\n\n".repeat(400);
+    expect(paste(`${long}Read |the docs| now`, "https://example.com/a")).toBe(
+      `${long}Read [the docs|](https://example.com/a) now`,
+    );
+  });
+
   it.each([
     ["no selection", "Read |now", "https://example.com", "Read https://example.com|now"],
     ["text that is not an address", "|Docs|", "example docs", "example docs|"],

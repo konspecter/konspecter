@@ -8,7 +8,7 @@ import {
 } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { yamlFrontmatter } from "@codemirror/lang-yaml";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { forceParsing, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import {
   gotoLine,
   highlightSelectionMatches,
@@ -278,6 +278,16 @@ export function createSourceExtensions(
     ...(titleFromFirstLine ? [Prec.high(keymap.of([{ key: "Enter", run: firstLineTitle }]))] : []),
     // Ahead of the Markdown keymap's Enter, which continues lists only from an item's first line.
     Prec.high(keymap.of([{ key: "Enter", run: continueWrappedItem }])),
+    // Ahead of CodeMirror's paste of an address over a selection (`pasteURLAsLink`), which
+    // reads the syntax tree: a note is parsed in the background, and only its start at once.
+    Prec.high(
+      EditorView.domEventHandlers({
+        paste: (_event, view) => {
+          forceParsing(view, view.state.selection.main.to, Infinity);
+          return false;
+        },
+      }),
+    ),
     history(),
     drawSelection(),
     highlightSelectionMatches(),
