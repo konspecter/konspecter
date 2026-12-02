@@ -7,7 +7,8 @@ import {
   type EditorState,
   type Transaction,
 } from "prosemirror-state";
-import { Decoration, DecorationSet } from "prosemirror-view";
+import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
+import { slideMove, startMove, type MoveRows } from "./move-slide";
 import { centreInView } from "./place";
 
 /**
@@ -17,22 +18,25 @@ import { centreInView } from "./place";
  * move together, past the row above or below them in the same parent. In a
  * code block, the lines of its code move instead. Nothing moves past the
  * first or the last row (the key is then not taken). In an editor on screen,
- * the caret's line is kept in the middle of it as the rows move.
+ * the caret's line is kept in the middle of it as the rows move, and the rows
+ * slide to their new places (`move-slide.ts`).
  */
 export function moveRow(direction: -1 | 1): Command {
   return (state, dispatch, view) => {
     const { $from, $to } = state.selection;
     if (!$from.parent.isTextblock || !$to.parent.isTextblock) return false;
-    const tr =
-      $from.parent.type.spec.code && $from.sameParent($to)
-        ? moveCodeLines(state, direction)
-        : moveBlocks(state, direction);
+    const code = Boolean($from.parent.type.spec.code) && $from.sameParent($to);
+    const tr = code ? moveCodeLines(state, direction) : moveBlocks(state, direction);
     if (!tr) return false;
     if (!dispatch) return true;
     tr.setMeta(movingKey, "moved");
     if (view) {
+      // Lines of code are text inside their block: only the editor slides.
+      const rows = (side: -1 | 1) => (code ? NO_ROWS : rowElements(view, side));
+      const before = startMove(view.dom, rows(direction));
       dispatch(tr);
       centreInView(view.coordsAtPos(view.state.selection.head));
+      slideMove(view.dom, before, rows(direction < 0 ? 1 : -1));
     } else {
       dispatch(tr.scrollIntoView());
     }
@@ -60,6 +64,33 @@ function selectedRows(state: EditorState): { depth: number; start: number; end: 
   // Rows in different parents: the blocks around both that share one.
   const range = $from.blockRange($to);
   return range && { depth: range.depth, start: range.startIndex, end: range.endIndex };
+}
+
+const NO_ROWS: MoveRows = { moved: [], passed: null };
+
+/** The elements of the selected rows, and of the row next to them on `side`. */
+function rowElements(view: EditorView, side: -1 | 1): MoveRows {
+  const rows = selectedRows(view.state);
+  if (!rows) return NO_ROWS;
+  const { $from } = view.state.selection;
+  const parent = $from.node(rows.depth);
+  const next = side < 0 ? rows.start - 1 : rows.end;
+  const moved: HTMLElement[] = [];
+  let passed: HTMLElement | null = null;
+  let pos = $from.start(rows.depth);
+  for (let index = 0; index <= Math.max(rows.end, next) && index < parent.childCount; index++) {
+    const dom = view.nodeDOM(pos);
+    const element = dom instanceof HTMLElement ? dom : null;
+    if (index >= rows.start && index < rows.end) {
+      // The rows slide together, measured by the first: without it, none does.
+      if (!element) return { moved: [], passed };
+      moved.push(element);
+    } else if (index === next) {
+      passed = element;
+    }
+    pos += parent.child(index).nodeSize;
+  }
+  return { moved, passed };
 }
 
 function moveBlocks(state: EditorState, direction: -1 | 1): Transaction | null {

@@ -164,6 +164,37 @@ describe("marking the rows being moved", () => {
     view.destroy();
   });
 
+  it("slides the moved row and the row it passes to their new places", () => {
+    const view = new EditorView(document.createElement("div"), {
+      state: stateWith("one\n\ntwo\n\nthree", "two"),
+    });
+    // Each block 20px under the one before it.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const index = this.parentElement === view.dom ? [...view.dom.children].indexOf(this) : 0;
+      return new DOMRect(0, index * 20, 0, 20);
+    });
+    vi.spyOn(view, "coordsAtPos").mockReturnValue({ left: 0, right: 0, top: 0, bottom: 0 });
+    vi.spyOn(window, "scrollBy").mockImplementation(() => undefined);
+    const slides: string[] = [];
+    HTMLElement.prototype.animate = vi.fn(function (this: HTMLElement, frames: Keyframe[]) {
+      slides.push(`${this.textContent}: ${String(frames[0]?.translate)}`);
+      return { cancel: vi.fn() } as unknown as Animation;
+    });
+    moveRow(-1)(
+      view.state,
+      (tr) => {
+        view.dispatch(tr);
+      },
+      view,
+    );
+    expect(slides).toEqual(["two: 0 20px", "one: 0 -20px"]);
+    view.destroy();
+    delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+    vi.restoreAllMocks();
+  });
+
   it("goes from lit to fading to gone", () => {
     expect(nextMovePhase("idle", "moved")).toBe("enter");
     expect(nextMovePhase("enter", "moved")).toBe("held");

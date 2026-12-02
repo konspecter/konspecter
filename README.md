@@ -362,7 +362,9 @@ it works in the desktop app, not in a browser tab.
 In the editor, `⌥↑` / `⌥↓` (`Alt+↑` / `Alt+↓` elsewhere) move the line, list item or selected
 lines up or down. The rows being moved are highlighted in the colour of the current search match
 while you hold Option or Alt, and the highlight fades away when you let go. The page scrolls with
-them, so the line you are moving stays in the middle of the screen.
+them, so the line you are moving stays in the middle of the screen. Nothing jumps: the moved rows,
+the row they pass and the page glide quickly to their new places, so you can follow the move with
+your eyes (they simply jump if your system asks for reduced motion).
 
 `⌥⌫` (`Ctrl+Backspace` elsewhere) deletes the word before the cursor the same way in both
 editors: any spaces and punctuation right before the cursor go with the word, and the space in

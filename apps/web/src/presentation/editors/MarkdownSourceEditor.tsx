@@ -51,6 +51,7 @@ import { withSavedDates, type Note } from "../../domain/note/note";
 import { findMatches, type Match } from "../../domain/search/find";
 import { NO_FIND, type NoteFind } from "../components/note-find";
 import { headingTop, type HeadingTarget } from "../components/note-heading";
+import { slideMove, startMove, type MoveRows } from "./move-slide";
 import { centreInView, coveredBelow, visibleArea, type Place } from "./place";
 
 type MarkdownSourceEditorProps = {
@@ -189,12 +190,67 @@ export const firstLineTitle: Command = (view) => {
   return true;
 };
 
-/** `command` (⌥↑/⌥↓ moving lines), then the caret's line in the middle of the screen. */
-function centred(command: Command): Command {
+/** The `.cm-line` element of the line starting at `pos`; null when it is not drawn. */
+function lineElement(view: EditorView, pos: number): HTMLElement | null {
+  if (pos < view.viewport.from || pos > view.viewport.to) return null;
+  const { node } = view.domAtPos(pos);
+  const element = node instanceof HTMLElement ? node : node.parentElement;
+  return element?.closest<HTMLElement>(".cm-line") ?? null;
+}
+
+/** The main selection's lines, as CodeMirror moves them, and the line next to them on `side`. */
+function selectedLines(view: EditorView, side: -1 | 1): MoveRows & { first: number; last: number } {
+  const { doc, selection } = view.state;
+  const { from, to, empty } = selection.main;
+  const first = doc.lineAt(from).number;
+  let last = doc.lineAt(to).number;
+  // A selection ending at a line's start leaves that line out.
+  if (!empty && last > first && to === doc.line(last).from) last -= 1;
+  const moved: HTMLElement[] = [];
+  for (let number = first; number <= last; number++) {
+    const element = lineElement(view, doc.line(number).from);
+    // The lines slide together, measured by the first: without it, none does.
+    if (!element) {
+      moved.length = 0;
+      break;
+    }
+    moved.push(element);
+  }
+  const next = side < 0 ? first - 1 : last + 1;
+  const passed = next >= 1 && next <= doc.lines ? lineElement(view, doc.line(next).from) : null;
+  return { moved, passed, first, last };
+}
+
+/**
+ * `command` (⌥↑/⌥↓ moving lines), then the caret's line in the middle of the
+ * screen, the lines sliding to their new places (`move-slide.ts`).
+ */
+function moving(command: Command, direction: -1 | 1): Command {
   return (view) => {
+    const lines = selectedLines(view, direction);
+    // At the first or the last line nothing moves: a slide under way plays on.
+    if (direction < 0 ? lines.first === 1 : lines.last === view.state.doc.lines) {
+      return command(view);
+    }
+    const before = startMove(view.dom, lines);
     if (!command(view)) return false;
     const caret = view.coordsAtPos(view.state.selection.main.head);
     if (caret) centreInView(caret);
+    if (!before) return true;
+    // Once CodeMirror has measured the moved lines and drawn the caret on them,
+    // and has scrolled the caret into view: all of it reads where things are
+    // on screen, so none of it may see them mid-slide. A microtask runs as its
+    // measuring ends, before the frame is painted.
+    view.requestMeasure({
+      read: () => null,
+      write: () => {
+        queueMicrotask(() => {
+          if (!view.dom.isConnected) return;
+          const layers = [...view.scrollDOM.querySelectorAll<HTMLElement>(":scope > .cm-layer")];
+          slideMove(view.dom, before, selectedLines(view, direction < 0 ? 1 : -1), layers);
+        });
+      },
+    });
     return true;
   };
 }
@@ -227,8 +283,8 @@ export function createSourceExtensions(
     highlightSelectionMatches(),
     // Searching is the top bar's (Mod+F); CodeMirror keeps its selection commands.
     keymap.of([
-      { key: "Alt-ArrowUp", run: centred(moveLineUp) },
-      { key: "Alt-ArrowDown", run: centred(moveLineDown) },
+      { key: "Alt-ArrowUp", run: moving(moveLineUp, -1) },
+      { key: "Alt-ArrowDown", run: moving(moveLineDown, 1) },
       // Ahead of CodeMirror's group deletion: a word goes as it does in the Text editor.
       { key: "Mod-Backspace", mac: "Alt-Backspace", run: deleteWordBackward, preventDefault: true },
       ...defaultKeymap,
