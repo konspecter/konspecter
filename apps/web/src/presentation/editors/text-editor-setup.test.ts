@@ -687,6 +687,42 @@ describe("task lists", () => {
   const paste = (view: EditorView, html: string) =>
     view.pasteHTML(html, new Event("paste") as ClipboardEvent);
 
+  /** Pastes `text` over the selection from `from` to `to`, as plain text. */
+  const pasteOver = (view: EditorView, from: number, to: number, text: string) => {
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)));
+    view.pasteText(text, new Event("paste") as ClipboardEvent);
+  };
+
+  it("links the selection to a web address pasted over it", () => {
+    const { view } = editorWith("Read the docs now");
+    pasteOver(view, 6, 14, " https://example.com/docs\n");
+    expect(textDocToMarkdown(view.state.doc)).toBe("Read [the docs](https://example.com/docs) now");
+    expect(view.state.selection).toMatchObject({ from: 6, to: 14 });
+
+    pasteOver(view, 6, 14, "www.example.com");
+    expect(textDocToMarkdown(view.state.doc)).toBe("Read [the docs](https://www.example.com) now");
+  });
+
+  it("links a selection over two paragraphs, each on its own", () => {
+    const { view } = editorWith("one\n\ntwo");
+    pasteOver(view, 1, 9, "https://example.com");
+    expect(textDocToMarkdown(view.state.doc)).toBe(
+      "[one](https://example.com)\n\n[two](https://example.com)",
+    );
+  });
+
+  it.each([
+    ["text that is not an address", "Docs", "example docs", "example docs"],
+    ["text with an address in it", "Docs", "see https://example.com", "see https://example.com"],
+    ["an address", "https://old.example", "https://example.com", "https://example.com"],
+    ["a code block", "```\ncode\n```", "https://example.com", "```\nhttps://example.com\n```"],
+  ])("pastes as usual over %s", (_, markdown, pasted, expected) => {
+    const { view } = editorWith(markdown);
+    const { size } = view.state.doc.content;
+    pasteOver(view, 1, size - 1, pasted);
+    expect(textDocToMarkdown(view.state.doc)).toBe(expected);
+  });
+
   it("keeps the tasks of a checklist pasted from a web page", () => {
     const { view } = editorWith("");
     paste(

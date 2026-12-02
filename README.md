@@ -109,7 +109,7 @@ Your library lives on your device and works offline: IndexedDB in the web app, i
 
 Konspecter provides two ways to work with the same content: a distraction-free, Telegraph-like editor, and a Markdown source editor powered by CodeMirror. Switching between them does not change what your conspect means.
 
-The text editor's toolbar formats text and draws a horizontal line (`---`). Its Link tool (`⌘K`, `Ctrl+K` elsewhere) asks for the address of the selected text in a dialog; on a link, it removes the link. In the text editor, put the caret in a link and a button under it opens the link; put it in
+The text editor's toolbar formats text and draws a horizontal line (`---`). Its Link tool (`⌘K`, `Ctrl+K` elsewhere) asks for the address of the selected text in a dialog; on a link, it removes the link. In both editors, paste a web address over selected text and the text becomes a link to it. In the text editor, put the caret in a link and a button under it opens the link; put it in
 code, inline or a code block, and the button copies the code.
 
 In both editors, Enter in a list starts the next item: the next number, or an unticked `[ ]` for a

@@ -122,6 +122,35 @@ const markdownInputRules = inputRules({
   ],
 });
 
+/**
+ * A web address pasted over a selection links the selection to it instead
+ * of replacing it. Not in a code block, and not over an address, which the
+ * paste replaces as usual.
+ */
+const pastingAddress = new Plugin({
+  props: {
+    handlePaste(view, _event, slice) {
+      const { state } = view;
+      const { selection } = state;
+      const href = pastedAddress(slice.content.textBetween(0, slice.content.size, "\n"));
+      if (!href || !(selection instanceof TextSelection) || selection.empty) return false;
+      const { from, to, $from, $to } = selection;
+      if ($from.parent.type === nodes.code_block || $to.parent.type === nodes.code_block) {
+        return false;
+      }
+      if (pastedAddress(state.doc.textBetween(from, to, "\n"))) return false;
+      view.dispatch(
+        state.tr
+          .addMark(from, to, marks.link.create({ href }))
+          .setMeta("paste", true)
+          .setMeta("uiEvent", "paste")
+          .scrollIntoView(),
+      );
+      return true;
+    },
+  },
+});
+
 /** List items draw themselves: a task has a checkbox that ticks it. */
 const listItems = new Plugin({
   props: {
@@ -558,6 +587,7 @@ export function createTextEditorState(
       }),
       keymap(baseKeymap),
       placeholder(t("editor.placeholder")),
+      pastingAddress,
       listItems,
       tags,
       addresses,
@@ -786,6 +816,16 @@ const WEB_ADDRESS = /^https?:\/\//i;
 
 /** A web address written out, as GFM links it (`www.` gets `http://`). */
 const WRITTEN_ADDRESS = /(?:https?:\/\/|www\.)[^\s<]+/gi;
+
+/**
+ * `text` when it is one address and nothing else, as the Markdown editor
+ * links it on a paste (`www.` gets `https://`); else null.
+ */
+function pastedAddress(text: string): string | null {
+  const address = text.trim();
+  if (!/^(?:https?:\/\/|mailto:|www\.)\S+$/i.test(address)) return null;
+  return /^www\./i.test(address) ? `https://${address}` : address;
+}
 
 /**
  * `address` without what GFM leaves out of a written address: punctuation
