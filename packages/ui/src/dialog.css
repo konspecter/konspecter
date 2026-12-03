@@ -11,6 +11,12 @@
  *     <div class="dialog-actions">[positive] [cancel]</div>
  */
 
+/* While a dialog is open the page behind it stands still: no scrollbar, and neither the wheel,
+   a touch nor the keys scroll it. The gutter stays (base.css), so nothing shifts. */
+html:has(.dialog-backdrop, dialog.dialog:modal) {
+  overflow: hidden;
+}
+
 .dialog-backdrop {
   position: fixed;
   inset: 0;
@@ -18,9 +24,20 @@
   display: grid;
   place-items: center;
   padding: var(--gutter);
+  overflow: hidden;
+  /* A scroll that starts on the backdrop, or runs past the end of the dialog's own, stops here. */
+  overscroll-behavior: contain;
+  touch-action: none;
   background: color-mix(in srgb, var(--color-fg) 22%, transparent);
   backdrop-filter: blur(2px);
   animation: dialog-fade 120ms ease-out;
+}
+
+/* The dialog's own content still scrolls (by touch too: it is its own scroll container), but
+   never hands the scroll on to the page. */
+.dialog-body,
+dialog.dialog {
+  overscroll-behavior: contain;
 }
 
 /* ::backdrop does not inherit custom properties everywhere: a fixed tint. */
