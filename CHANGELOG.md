@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.19.0 — 2026-12-03
+
+- **The same folders on every device:** each conspect remembers which of your folders it is in,
+  and your other devices file it there too. A computer that lacks the folder makes one in your
+  home folder (`Konspecter Work` for a folder named Work) and connects it, so conspects from
+  different folders no longer pile up in one. The browser and the phone show your folders as
+  roots of the sidebar, sorted by name as on the computer. Giving a folder another alias moves
+  its conspects to a folder of that name everywhere. Update your own server too: an older one
+  keeps syncing, without the folders.
+- **Everything for a folder in its menu:** right-click a folder in the sidebar for a new
+  conspect in it, Show in Finder, its alias, its ignored files, reformatting it, adding another
+  folder and removing it.
+- **Dialogs hold the page still:** while a dialog is open, the page behind it neither scrolls
+  nor shows a scrollbar.
+
 ## 0.18.0 — 2026-12-03
 
 - **A quieter new-version notice:** the line that says a new version is out is one muted line
