@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.18.0 — 2026-12-03
+
+- **A quieter new-version notice:** the line that says a new version is out is one muted line
+  under the top bar, never wrapped on a phone, with the action as a link instead of a button.
+- **Download gets your build:** in the desktop app, _Download_ (in the notice and in Settings →
+  _Check now_) opens the installer for your system and processor, such as the Apple Silicon
+  `.dmg`, instead of the release's page on GitHub.
+
 ## 0.17.0 — 2026-12-02
 
 - **Konspecter named in the Windows files:** `Konspecter.exe`, the `.msi` and the installer
