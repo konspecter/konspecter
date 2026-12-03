@@ -80,9 +80,9 @@ starts with that chain in its frontmatter (`java#collections` under `tags:`), so
 folder. A tag chosen elsewhere (a link, the search box) comes alone. A conspect you leave
 without writing anything is not kept.
 
-Right-click a row in the sidebar (or press the menu key on it) for its menu: a folder offers
-**Open**, a conspect **Open** and **Delete**. Delete asks first; deleting the conspect you have
-open takes you back to the list.
+Right-click a row in the sidebar (press and hold it on a touch screen, or press the menu key on
+it) for its menu: a folder offers **Open**, a conspect **Open** and **Delete**. Delete asks
+first; deleting the conspect you have open takes you back to the list.
 
 See [TAG-CHAIN-SPEC.md](TAG-CHAIN-SPEC.md) for the full specification and examples.
 
@@ -155,7 +155,8 @@ folder with the folder-with-a-plus button next to Settings in the sidebar, or in
 **Settings → Library → Add folder…**. With more than one, each folder is a root of the
 sidebar's tree, holding its own tags and conspects; fold the ones you don't need.
 
-Right-click a folder's root (or press the menu key on it) for everything you can do with it:
+Right-click a folder's root (press and hold it on a touch screen, or press the menu key on it)
+for everything you can do with it:
 **New conspect here**, **Show in Finder** (Explorer, Files), **Alias…**, **Ignored files…**
 (its `.konspecterignore`), **Reformat…** (move its conspects into their tags' folders),
 **Add folder…** and **Remove from Konspecter…**, which asks first and leaves the files where

@@ -212,6 +212,15 @@ mark {
   user-select: none;
 }
 
+/*
+ * A long press on a sidebar row opens the app's menu: iOS shows no link
+ * preview over it, and the row is not lifted to be dragged away.
+ */
+.sidebar a {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+
 .sidebar :is(input, textarea, [contenteditable="true"]),
 .topbar :is(input, textarea, [contenteditable="true"]) {
   -webkit-user-select: text;

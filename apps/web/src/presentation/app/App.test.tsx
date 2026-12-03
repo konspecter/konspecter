@@ -18,6 +18,7 @@ import { FakeServer, TEST_PASSPHRASE } from "../../infrastructure/sync/fake-serv
 import { SyncEngine } from "../../infrastructure/sync/sync-engine";
 import type { NoteRepository } from "../../application/notes/note-repository";
 import { applyLanguage } from "../i18n/setup";
+import { LONG_PRESS_MS } from "../hooks/use-long-press";
 import { App } from "./App";
 import type { CheckForRelease } from "./updates";
 import type { LibraryControls } from "./library";
@@ -1378,6 +1379,37 @@ describe("tags", () => {
       await userEvent.keyboard("{ArrowDown}{Enter}");
 
       expect(await textEditor()).toHaveTextContent("Untagged");
+    });
+
+    it("opens on a long press, and the lifting finger opens nothing", async () => {
+      renderApp(await storeWithTaggedNotes());
+      const row = await within(await tagTree()).findByRole("link", { name: "Untagged" });
+      const press = (type: string) =>
+        fireEvent(
+          row,
+          new PointerEvent(type, {
+            bubbles: true,
+            pointerType: "touch",
+            pointerId: 1,
+            isPrimary: true,
+            clientX: 30,
+            clientY: 40,
+          }),
+        );
+
+      press("pointerdown");
+      await waitFor(
+        () => {
+          expect(items("Untagged")).toEqual(["Open", "Delete"]);
+        },
+        { timeout: LONG_PRESS_MS * 3 },
+      );
+      press("pointerup");
+      fireEvent.click(row);
+
+      expect(menu("Untagged")).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(screen.queryByRole("textbox", { name: "Conspect text" })).not.toBeInTheDocument();
     });
 
     it("closes on Escape, giving the focus back", async () => {

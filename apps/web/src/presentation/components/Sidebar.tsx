@@ -43,6 +43,7 @@ import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { summaryTitle } from "./note-title";
 import { FolderRoot, TagTreeView, TreeDocument } from "./TagTreeView";
 import { useFold, type FoldEdge } from "../hooks/use-fold";
+import { useLongPress } from "../hooks/use-long-press";
 import { isNarrow, useNarrow } from "../hooks/use-narrow";
 import { useSlide } from "../hooks/use-slide";
 import { useErrorMessage } from "../hooks/use-error-message";
@@ -135,11 +136,10 @@ type RowMenu = {
  * The context menu asked for on a row (a right click, a long press, the menu
  * key): the app's own, not the browser's. Null off the rows.
  */
-function rowMenuAt(event: MouseEvent<HTMLElement>): RowMenu | null {
-  if (!(event.target instanceof Element)) return null;
-  const row = rowOf(event.target);
+function rowMenuAt(target: EventTarget | null, x: number, y: number): RowMenu | null {
+  if (!(target instanceof Element)) return null;
+  const row = rowOf(target);
   if (row === null || row.matches(".pane-toggle")) return null;
-  let { clientX: x, clientY: y } = event;
   if (x === 0 && y === 0) {
     // From the keyboard, without a pointer: under the row.
     const box = row.getBoundingClientRect();
@@ -278,11 +278,18 @@ export const Sidebar = memo(function Sidebar({
   const { deleteNote, failure } = useNoteDeletion(store, currentNoteId);
   const failureText = useErrorMessage(failure);
   const openMenu = (event: MouseEvent<HTMLElement>) => {
-    const next = rowMenuAt(event);
+    const next = rowMenuAt(event.target, event.clientX, event.clientY);
     if (next === null) return;
     event.preventDefault();
     setMenu(next);
   };
+  // Touch screens: a long press on a row opens its menu, as a right click does.
+  const [panes, setPanes] = useState<HTMLDivElement | null>(null);
+  useLongPress(panes, (target, x, y) => {
+    const next = rowMenuAt(target, x, y);
+    if (next !== null) setMenu(next);
+    return next !== null;
+  });
   const [addError, setAddError] = useState<unknown>(null);
   const addErrorText = useErrorMessage(addError);
   const addRefusal = addFolderRefusal(addError);
@@ -417,6 +424,7 @@ export const Sidebar = memo(function Sidebar({
         </p>
       )}
       <div
+        ref={setPanes}
         className="sidebar-panes"
         data-recent={folded.has("recent") ? "folded" : "open"}
         onKeyDown={moveBetweenRows}
