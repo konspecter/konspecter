@@ -26,10 +26,20 @@ describe("desktop bridge", () => {
     const calls: string[] = [];
     setInvokeForTests((command) => {
       calls.push(command);
-      return Promise.resolve({ name: "Konspecter", version: "0.1.0", os: "macos" });
+      return Promise.resolve({
+        name: "Konspecter",
+        version: "0.1.0",
+        os: "macos",
+        arch: "aarch64",
+      });
     });
 
-    expect(await appInfo()).toEqual({ name: "Konspecter", version: "0.1.0", os: "macos" });
+    expect(await appInfo()).toEqual({
+      name: "Konspecter",
+      version: "0.1.0",
+      os: "macos",
+      arch: "aarch64",
+    });
     expect(calls).toEqual(["app_info"]);
 
     setInvokeForTests(() => Promise.resolve({ name: 1 }));

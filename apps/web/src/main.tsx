@@ -20,7 +20,7 @@ import {
   revealFolder,
   setFolderAlias,
 } from "./infrastructure/desktop/desktop";
-import { watchReleases } from "./infrastructure/desktop/releases";
+import { downloadUrl, watchReleases } from "./infrastructure/desktop/releases";
 import { FolderLibrary } from "./infrastructure/folder/folder-library";
 import { FolderStore } from "./infrastructure/folder/folder-store";
 import { FolderSync } from "./infrastructure/folder/folder-sync";
@@ -85,15 +85,20 @@ const announceUpdate = (update: Update) => {
 let releasePage: string | null = null;
 if (isDesktop()) {
   void appInfo()
-    .then(({ version }) => {
-      checkReleasesNow = watchReleases({
+    .then(({ version, os, arch }) => {
+      // Download opens this computer's installer, not the release's page.
+      const checkNow = watchReleases({
         current: version,
         enabled: () => updateCheck === "daily",
         onNewer(release) {
-          releasePage = release.url;
+          releasePage = downloadUrl(release, os, arch);
           announceUpdate({ kind: "download", version: release.version });
         },
       });
+      checkReleasesNow = async () => {
+        const release = await checkNow();
+        return release && { version: release.version, url: downloadUrl(release, os, arch) };
+      };
     })
     .catch(reportError);
 }

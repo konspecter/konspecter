@@ -5,27 +5,70 @@
 export const LATEST_RELEASE_URL =
   "https://api.github.com/repos/konspecter/konspecter/releases/latest";
 
-/** A published release: its version (no "v") and its page on GitHub. */
-export type Release = { readonly version: string; readonly url: string };
+/**
+ * A published release: its version (no "v"), its page on GitHub and its files
+ * (name → download address).
+ */
+export type Release = {
+  readonly version: string;
+  readonly url: string;
+  readonly files: ReadonlyMap<string, string>;
+};
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 const VERSION = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
 
+const GITHUB = "https://github.com/";
+
 /** Reads GitHub's answer for a release; throws on anything else. */
 export function parseRelease(value: unknown): Release {
-  const { tag_name: tag, html_url: url } = (
-    typeof value === "object" && value !== null ? value : {}
-  ) as Record<string, unknown>;
+  const {
+    tag_name: tag,
+    html_url: url,
+    assets,
+  } = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   if (typeof tag !== "string" || typeof url !== "string") {
     throw new Error("GitHub returned an invalid release");
   }
   const version = tag.replace(/^v/, "");
   if (!VERSION.test(version)) throw new Error(`The release tag ${tag} is not a version`);
-  if (!url.startsWith("https://github.com/")) {
+  if (!url.startsWith(GITHUB)) {
     throw new Error(`The release page ${url} is not on GitHub`);
   }
-  return { version, url };
+  const files = new Map<string, string>();
+  for (const asset of Array.isArray(assets) ? (assets as unknown[]) : []) {
+    const { name, browser_download_url: download } = (
+      typeof asset === "object" && asset !== null ? asset : {}
+    ) as Record<string, unknown>;
+    // A file that is not GitHub's own download is left out: the page stays.
+    if (typeof name === "string" && typeof download === "string" && download.startsWith(GITHUB)) {
+      files.set(name, download);
+    }
+  }
+  return { version, url, files };
+}
+
+/**
+ * The installer for this computer, under the name without a version that every
+ * release carries (release.yml, publish), by Rust's names for the system and
+ * the processor. Null when there is none.
+ */
+export function installerName(os: string, arch: string): string | null {
+  if (os === "macos" && arch === "aarch64") return "Konspecter-macos-arm64.dmg";
+  if (os === "macos" && arch === "x86_64") return "Konspecter-macos-x64.dmg";
+  if (os === "windows" && arch === "x86_64") return "Konspecter-windows-x64-setup.exe";
+  if (os === "linux" && arch === "x86_64") return "Konspecter-linux-x64.AppImage";
+  return null;
+}
+
+/**
+ * Where to download `release` on this computer: its installer, or the
+ * release's page when the release has none for it.
+ */
+export function downloadUrl(release: Release, os: string, arch: string): string {
+  const name = installerName(os, arch);
+  return (name && release.files.get(name)) ?? release.url;
 }
 
 /**

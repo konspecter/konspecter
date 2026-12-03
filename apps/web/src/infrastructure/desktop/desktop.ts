@@ -5,7 +5,14 @@
  * when running on the desktop.
  */
 
-export type AppInfo = { readonly name: string; readonly version: string; readonly os: string };
+export type AppInfo = {
+  readonly name: string;
+  readonly version: string;
+  /** Rust's names: `macos`, `windows`, `linux`. */
+  readonly os: string;
+  /** Rust's names: `aarch64`, `x86_64`. */
+  readonly arch: string;
+};
 
 /** True inside the desktop app. */
 export function isDesktop(): boolean {
@@ -55,13 +62,18 @@ export async function openInBrowser(url: string): Promise<void> {
 /** Details of the running desktop app (native command `app_info`). */
 export async function appInfo(): Promise<AppInfo> {
   const value = await invoke("app_info");
-  const { name, version, os } = (
+  const { name, version, os, arch } = (
     typeof value === "object" && value !== null ? value : {}
   ) as Record<string, unknown>;
-  if (typeof name !== "string" || typeof version !== "string" || typeof os !== "string") {
+  if (
+    typeof name !== "string" ||
+    typeof version !== "string" ||
+    typeof os !== "string" ||
+    typeof arch !== "string"
+  ) {
     throw new Error("The desktop app returned invalid app info");
   }
-  return { name, version, os };
+  return { name, version, os, arch };
 }
 
 // --- File Mode: a folder of Markdown files (native side: src-tauri/src/folder.rs) ---

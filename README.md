@@ -296,6 +296,10 @@ Download the latest release for your platform:
 - [Windows](https://github.com/konspecter/konspecter/releases)
 - [Linux](https://github.com/konspecter/konspecter/releases)
 
+Once a day the app looks for a newer release (Settings → App → New versions). When there is
+one, a quiet line under the top bar says so; its **Download** link fetches the installer for
+your computer (the macOS one for your Mac's processor), not the release page.
+
 The macOS app is not notarized by Apple yet, so macOS asks before opening it the first time:
 
 1. Drag Konspecter to Applications and open it; macOS says it could not verify the app.

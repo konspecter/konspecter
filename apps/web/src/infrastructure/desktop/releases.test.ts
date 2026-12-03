@@ -1,4 +1,6 @@
 import {
+  downloadUrl,
+  installerName,
   isNewer,
   LATEST_RELEASE_URL,
   latestRelease,
@@ -9,12 +11,29 @@ import {
 
 const page = "https://github.com/konspecter/konspecter/releases/tag/v0.9.0";
 
+const download = "https://github.com/konspecter/konspecter/releases/download/v0.9.0/";
+
 describe("parseRelease", () => {
   it("reads the version and the page", () => {
     expect(parseRelease({ tag_name: "v0.9.0", html_url: page, draft: false })).toEqual({
       version: "0.9.0",
       url: page,
+      files: new Map(),
     });
+  });
+
+  it("reads the files GitHub serves, and only those", () => {
+    const release = parseRelease({
+      tag_name: "v0.9.0",
+      html_url: page,
+      assets: [
+        { name: "Konspecter-macos-arm64.dmg", browser_download_url: `${download}a.dmg` },
+        { name: "elsewhere.dmg", browser_download_url: "https://example.com/a.dmg" },
+        { name: 1, browser_download_url: `${download}b.dmg` },
+        null,
+      ],
+    });
+    expect(release.files).toEqual(new Map([["Konspecter-macos-arm64.dmg", `${download}a.dmg`]]));
   });
 
   it("refuses anything else", () => {
@@ -44,12 +63,45 @@ describe("isNewer", () => {
   });
 });
 
+describe("downloadUrl", () => {
+  it.each([
+    ["macos", "aarch64", "Konspecter-macos-arm64.dmg"],
+    ["macos", "x86_64", "Konspecter-macos-x64.dmg"],
+    ["windows", "x86_64", "Konspecter-windows-x64-setup.exe"],
+    ["linux", "x86_64", "Konspecter-linux-x64.AppImage"],
+    ["linux", "aarch64", null],
+    ["freebsd", "x86_64", null],
+  ])("%s on %s: %s", (os, arch, name) => {
+    expect(installerName(os, arch)).toBe(name);
+  });
+
+  const files = new Map(
+    ["Konspecter-macos-arm64.dmg", "Konspecter-windows-x64-setup.exe"].map((name) => [
+      name,
+      download + name,
+    ]),
+  );
+  const release: Release = { version: "0.9.0", url: page, files };
+
+  it("gives this computer's installer", () => {
+    expect(downloadUrl(release, "macos", "aarch64")).toBe(`${download}Konspecter-macos-arm64.dmg`);
+    expect(downloadUrl(release, "windows", "x86_64")).toBe(
+      `${download}Konspecter-windows-x64-setup.exe`,
+    );
+  });
+
+  it("falls back to the release's page", () => {
+    expect(downloadUrl(release, "linux", "x86_64")).toBe(page);
+    expect(downloadUrl(release, "linux", "aarch64")).toBe(page);
+  });
+});
+
 describe("latestRelease", () => {
   it("asks GitHub for the latest release", async () => {
     const fetchFn = vi.fn(() =>
       Promise.resolve(Response.json({ tag_name: "v0.9.0", html_url: page })),
     );
-    expect(await latestRelease(fetchFn)).toEqual({ version: "0.9.0", url: page });
+    expect(await latestRelease(fetchFn)).toEqual({ version: "0.9.0", url: page, files: new Map() });
     expect(fetchFn).toHaveBeenCalledWith(LATEST_RELEASE_URL, expect.anything());
   });
 
@@ -67,7 +119,7 @@ describe("watchReleases", () => {
     vi.useRealTimers();
   });
 
-  const release = (version: string): Release => ({ version, url: page });
+  const release = (version: string): Release => ({ version, url: page, files: new Map() });
 
   it("checks after the start, then every so often, telling each newer version once", async () => {
     const answers = ["0.8.0", "offline", "0.9.0", "0.9.0", "0.10.0"];

@@ -26,6 +26,8 @@ pub struct AppInfo {
     name: &'static str,
     version: &'static str,
     os: &'static str,
+    /// The processor, as Rust names it (`aarch64`, `x86_64`): which installer fits.
+    arch: &'static str,
 }
 
 #[tauri::command]
@@ -34,6 +36,7 @@ fn app_info() -> AppInfo {
         name: "Konspecter",
         version: env!("CARGO_PKG_VERSION"),
         os: std::env::consts::OS,
+        arch: std::env::consts::ARCH,
     }
 }
 
@@ -599,6 +602,7 @@ mod tests {
         assert_eq!(info.name, "Konspecter");
         assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
         assert!(!info.os.is_empty());
+        assert!(!info.arch.is_empty());
     }
 
     #[test]

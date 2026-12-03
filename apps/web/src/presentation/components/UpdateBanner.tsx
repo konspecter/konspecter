@@ -11,16 +11,17 @@ export function UpdateBanner({ updates }: { updates: UpdateSource }) {
   if (!update) return null;
   return (
     <Banner
+      quiet
       onClose={() => {
         setUpdate(null);
       }}
     >
-      <span>
+      <span className="update-banner-text">
         {update.kind === "download"
           ? t("app.releaseAvailable", { version: update.version })
           : t("app.updateAvailable")}
       </span>
-      <button type="button" className="button" onClick={updates.apply}>
+      <button type="button" className="link-button" onClick={updates.apply}>
         {update.kind === "download" ? t("app.download") : t("app.reload")}
       </button>
     </Banner>
