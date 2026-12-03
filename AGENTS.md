@@ -85,6 +85,7 @@ All planned phases are done. New work needs a new plan in `.claude/plans/`.
 | Wipe       | Site: Disconnect and wipe a device; it erases its notes when online (029)   | Done   |
 | Folders    | Desktop: several folders at once, tree roots, Library table, aliases (030)  | Done   |
 | Tag list   | Small screens: a tag's note list grouped by the tags below it, linked       | Done   |
+| Sync dirs  | Folders sync by name: same roots everywhere, made where missing (031)       | Done   |
 
 Where the packages are described: UI architecture: `docs/architecture/ui.md`; languages:
 `docs/architecture/i18n.md`; server and API: `docs/architecture/server.md`; sync:
@@ -95,7 +96,8 @@ tags (ADR-013), the account site and end-to-end encrypted sync (ADR-014 to ADR-0
 QR code (ADR-019), published images (ADR-023), desktop folder sync (ADR-024), the key handed
 over by QR code (ADR-025), the canonical domain with an address per language (ADR-026),
 pins in the frontmatter (ADR-027), tags suggested as they are typed (ADR-028), disconnecting
-and wiping a device (ADR-029) and several library folders at once (ADR-030).
+and wiping a device (ADR-029), several library folders at once (ADR-030) and folders that sync
+by name (ADR-031).
 
 ## Working rules
 

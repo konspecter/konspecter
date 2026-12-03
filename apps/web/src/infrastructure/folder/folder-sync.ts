@@ -25,6 +25,11 @@ export type FolderLink = {
   readonly baseRevision: number | null;
   /** SHA-256 of the text last pushed or pulled; null when the file must be pushed anyway. */
   readonly syncedHash: string | null;
+  /**
+   * The name of the folder the server files the note in, as last pushed or
+   * pulled (ADR-031); null when it names none (notes from before, or new).
+   */
+  readonly folder: string | null;
   readonly blocked: SyncBlock | null;
 };
 
@@ -48,8 +53,10 @@ type OneFolderState = { readonly folder: string; readonly adopting: boolean };
  * text as such a file is linked to it instead of written again. So a copy of
  * a folder duplicates nothing.
  *
- * Every connected folder syncs (ADR-030). A note this device has no file for
- * lands in the first folder. The links of a folder that is disconnected (or
+ * Every connected folder syncs (ADR-030), and so does the folder each note
+ * is in, by its name (ADR-031): a pushed note names its file's folder, and a
+ * pulled one goes into the folder of that name, made if this device has none
+ * (a note without one goes into the first folder). The links of a folder that is disconnected (or
  * cannot be opened) are **dormant**: they push nothing, deletions included,
  * and take nothing in, so the folder's notes stay as they are on the server
  * and on other devices; connected again, the folder picks them up.
@@ -90,7 +97,25 @@ export class FolderSync implements SyncStore {
     files.onChange((change) => {
       void sync.#serial(() => sync.#onFileChange(change));
     });
+    files.subscribeFolders(() => {
+      void sync.#serial(() => sync.#onFoldersChange());
+    });
     return sync;
+  }
+
+  /**
+   * The folders changed: one made for a synced folder's name joins sync
+   * (nothing in it to adopt), and a new alias moves its folder's notes on
+   * the other devices, so sync hears of it.
+   */
+  async #onFoldersChange(): Promise<void> {
+    const added = this.#files.openFolders().filter((folder) => !this.#active.has(folder));
+    if (added.length > 0) {
+      this.#active = new Set([...this.#active, ...added]);
+      await this.#saveState();
+    }
+    const moved = [...this.#links.values()].find((link) => this.#folderDirty(link));
+    if (moved) this.#emit({ noteId: moved.noteId, source: "local" });
   }
 
   async #load(): Promise<void> {
@@ -266,6 +291,7 @@ export class FolderSync implements SyncStore {
             path,
             baseRevision: entry?.baseRevision ?? null,
             syncedHash,
+            folder: null,
             blocked: null,
           },
         ]);
@@ -278,6 +304,7 @@ export class FolderSync implements SyncStore {
           path: null,
           baseRevision: entry.baseRevision,
           syncedHash: null,
+          folder: null,
           blocked: null,
         })),
       );
@@ -322,7 +349,7 @@ export class FolderSync implements SyncStore {
     if (file && !link) {
       await this.#save([newLink(file.id)]);
     } else if (file && link) {
-      if (!(await this.#isDirty(link))) return;
+      if (!this.#folderDirty(link) && !(await this.#isDirty(link))) return;
     } else if (link) {
       if (link.baseRevision === null) await this.#save([], [link.noteId]);
       else await this.#save([{ ...link, path: null }]);
@@ -334,10 +361,15 @@ export class FolderSync implements SyncStore {
 
   // --- SyncStore -----------------------------------------------------------
 
+  /** The note as sync pushes it: the file's text, filed in its folder's name. */
   async get(noteId: string): Promise<Note | undefined> {
     const path = this.#links.get(noteId)?.path;
     const file = path ? await this.#files.get(path) : undefined;
-    return file && { id: noteId, markdown: file.markdown };
+    if (!file || !path) return undefined;
+    const folder = this.#files.labelOf(this.#folderOf(path));
+    return folder === null
+      ? { id: noteId, markdown: file.markdown }
+      : { id: noteId, markdown: file.markdown, folder };
   }
 
   onChange(listener: (change: StoreChange) => void): () => void {
@@ -368,7 +400,10 @@ export class FolderSync implements SyncStore {
     );
   }
 
-  markPushed(noteId: string, result: { revision: number; markdown: string } | "deleted") {
+  markPushed(
+    noteId: string,
+    result: { revision: number; markdown: string; folder?: string } | "deleted",
+  ) {
     return this.#serial(async () => {
       const link = this.#links.get(noteId);
       if (!link) return;
@@ -378,7 +413,8 @@ export class FolderSync implements SyncStore {
       }
       // Edited again meanwhile: the file's text differs, so it stays dirty.
       const syncedHash = await this.#hash(result.markdown);
-      await this.#save([{ ...link, baseRevision: result.revision, syncedHash }]);
+      const folder = result.folder ?? link.folder;
+      await this.#save([{ ...link, baseRevision: result.revision, syncedHash, folder }]);
     });
   }
 
@@ -396,7 +432,10 @@ export class FolderSync implements SyncStore {
         if (remote.deleted) return "unchanged";
         const twin = await this.#unsyncedTwin(remote.markdown);
         if (twin) await this.#save([], [twin.noteId]);
-        const path = twin?.path ?? (await this.#files.receive(null, remote.markdown)).id;
+        const path = twin
+          ? await this.#place(twin.path, remote.folder)
+          : (await this.#files.receive(null, remote.markdown, await this.#target(remote.folder)))
+              .id;
         await this.#linkSynced(remote, path);
         return "applied";
       }
@@ -440,14 +479,44 @@ export class FolderSync implements SyncStore {
       return;
     }
     const written = await this.#files.receive(link.path, remote.markdown);
-    await this.#linkSynced(remote, written.id);
+    await this.#linkSynced(remote, await this.#place(written.id, remote.folder));
   }
 
   async #linkSynced(remote: RemoteNote, path: string): Promise<void> {
     const syncedHash = await this.#hash(remote.markdown);
     await this.#save([
-      { noteId: remote.id, path, baseRevision: remote.revision, syncedHash, blocked: null },
+      {
+        noteId: remote.id,
+        path,
+        baseRevision: remote.revision,
+        syncedHash,
+        folder: remote.folder ?? null,
+        blocked: null,
+      },
     ]);
+  }
+
+  /**
+   * The open folder a synced folder's name stands for, made if there is none
+   * (ADR-031); undefined (the first folder) without a name, or when none can
+   * be made: the note is not lost for it.
+   */
+  async #target(name: string | undefined): Promise<string | undefined> {
+    if (name === undefined) return undefined;
+    try {
+      return (await this.#files.folderFor(name)) ?? undefined;
+    } catch (error) {
+      console.error(`No folder for "${name}"; the note goes into the first one`, error);
+      return undefined;
+    }
+  }
+
+  /** Moves a file into the folder of its synced folder's name, unless it is there; its new path. */
+  async #place(path: string, name: string | undefined): Promise<string> {
+    const target = await this.#target(name);
+    if (target === undefined || target === this.#folderOf(path)) return path;
+    const moved = await this.#files.moveTo(path, target);
+    return moved.id;
   }
 
   /** Another account, or a new key: every file is matched with the server again. */
@@ -498,7 +567,7 @@ export class FolderSync implements SyncStore {
     return {
       noteId: link.noteId,
       baseRevision: link.baseRevision,
-      dirty: deleted || (await this.#isDirty(link)),
+      dirty: deleted || this.#folderDirty(link) || (await this.#isDirty(link)),
       deleted,
       blocked: link.blocked,
     };
@@ -508,6 +577,23 @@ export class FolderSync implements SyncStore {
     if (link.path === null || link.syncedHash === null) return true;
     const file = await this.#files.get(link.path);
     return file !== undefined && (await this.#hashOf(file)) !== link.syncedHash;
+  }
+
+  /**
+   * Whether the note's folder must reach the server: its file is in a folder
+   * of another name than the server's (a new alias, a note moved). A note the
+   * server files nowhere is claimed by its folder only outside the first one:
+   * there land the notes this device received before folders synced, and
+   * claiming those for the first folder here would move them on the device
+   * they came from. Its next edit names its folder anyway.
+   */
+  #folderDirty(link: FolderLink): boolean {
+    if (link.path === null || this.#dormant(link)) return false;
+    const folder = this.#folderOf(link.path);
+    const name = this.#files.labelOf(folder);
+    if (name === null) return false;
+    if (link.folder !== null) return name !== link.folder;
+    return folder !== this.#files.openFolders()[0];
   }
 
   /** A file that never reached the server with exactly this text, if any. */
@@ -593,13 +679,23 @@ export class FolderSync implements SyncStore {
 }
 
 function newLink(path: string): FolderLink {
-  return { noteId: crypto.randomUUID(), path, baseRevision: null, syncedHash: null, blocked: null };
+  return {
+    noteId: crypto.randomUUID(),
+    path,
+    baseRevision: null,
+    syncedHash: null,
+    folder: null,
+    blocked: null,
+  };
 }
 
 /** A stored link; anything malformed is dropped (its file is linked anew). */
 function parseLink(value: unknown): FolderLink[] {
   if (typeof value !== "object" || value === null) return [];
-  const { noteId, path, baseRevision, syncedHash, blocked } = value as Record<string, unknown>;
+  const { noteId, path, baseRevision, syncedHash, folder, blocked } = value as Record<
+    string,
+    unknown
+  >;
   if (typeof noteId !== "string" || noteId === "") return [];
   if (path !== null && typeof path !== "string") return [];
   if (
@@ -609,7 +705,17 @@ function parseLink(value: unknown): FolderLink[] {
     return [];
   if (syncedHash !== null && typeof syncedHash !== "string") return [];
   try {
-    return [{ noteId, path, baseRevision, syncedHash, blocked: parseSyncBlock(blocked) }];
+    return [
+      {
+        noteId,
+        path,
+        baseRevision,
+        syncedHash,
+        // Links from before folders synced have none: the server names none either.
+        folder: typeof folder === "string" ? folder : null,
+        blocked: parseSyncBlock(blocked),
+      },
+    ];
   } catch {
     return [];
   }

@@ -36,8 +36,8 @@ them, Konspecter reads and writes them in place, and sync carries them to the ot
     one that cannot be opened; the other folders work on.
   - `folders.json` is written atomically; one that cannot be read is put aside as
     `folders.unreadable.json`, never overwritten.
-- **One folder** looks as before. **Several** are the roots of the sidebar's tree, each with
-  its own tags and notes. A new note goes into the open note's folder (the first folder with
+- **One folder** looks as before. **Several** are the roots of the sidebar's tree, sorted by
+  name, each with its own tags and notes. A new note goes into the open note's folder (the first folder with
   none open), or the folder is asked for each time (Settings → New conspects).
 - An earlier version's single folder (`folder.json`) moves into the list once, keeping its
   links, reading positions and the last location, even when it cannot be opened at that
@@ -46,7 +46,8 @@ them, Konspecter reads and writes them in place, and sync carries them to the ot
   folder-only, the notes of the app library (IndexedDB) are written into the folder (or
   linked to a file with the same text), keeping their sync ids and state, and leave the
   library without a deletion being queued (`FolderSync.moveLibrary`).
-- Web and mobile keep the app library.
+- Web and mobile keep the app library; each note keeps the name of the desktop folder it is
+  filed in, and with two names or more the tree has a root per folder (ADR-031).
 
 ## Sync
 
@@ -63,7 +64,10 @@ and the SHA-256 of the text last synced.
 - **Pulls are files:** a note from elsewhere is written in its first tag chain's folder,
   named after its title (numbered if taken), a changed one is written over and moved when
   its chain changed, and a deleted one goes to the trash. Open editors take them in place.
-- **Several folders:** a note new to this device is written into the first folder. A
+- **Several folders:** a note new to this device is written into the connected folder of
+  the name it is filed under elsewhere, which is made (`~/Konspecter <name>`) when this
+  computer has none; without a name, into the first folder
+  ([ADR-031](decisions/ADR-031-synced-folders.md)). A
   removed folder's links are **dormant**: they push nothing and take nothing in, so its notes
   stay as they are on the server and the other devices, and connected again it uploads
   nothing twice.

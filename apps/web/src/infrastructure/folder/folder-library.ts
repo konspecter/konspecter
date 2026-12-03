@@ -1,3 +1,4 @@
+import { byName, type RootFolder } from "../../application/notes/folder-roots";
 import type { NoteChange, NoteRepository } from "../../application/notes/note-repository";
 import type { Note } from "../../domain/note/note";
 import type { EditorSelection, ReadingState } from "../../domain/reading/reading";
@@ -11,6 +12,11 @@ import type { FolderStore } from "./folder-store";
 /** What the native side does for the list of folders. */
 export type FolderListNative = {
   setAlias(folder: string, alias: string | null): Promise<void>;
+  /**
+   * Makes a folder for a synced folder's name, which no connected folder has
+   * here, and connects it under that name (ADR-031). Absent: none is made.
+   */
+  create?(name: string): Promise<{ folder: LibraryFolder; store: FolderStore }>;
 };
 
 /**
@@ -35,6 +41,13 @@ export class FolderLibrary implements NoteRepository {
   readonly #failing = new Set<string>();
   /** The search index, built at the first search; changes wait for it. */
   #search: Promise<SearchIndex> | null = null;
+  /** Set while the folders are watched: a folder connected later is watched too. */
+  #watching: (() => void)[] | null = null;
+  /** Folders being made for a name, so two notes of one folder make it once. */
+  readonly #making = new Map<string, Promise<string>>();
+  /** The roots of the tree, sorted by name; made again when the folders change. */
+  #roots: { readonly of: readonly LibraryFolder[]; readonly roots: readonly RootFolder[] } | null =
+    null;
 
   constructor(
     folders: readonly { readonly folder: LibraryFolder; readonly store: FolderStore | null }[],
@@ -45,13 +58,14 @@ export class FolderLibrary implements NoteRepository {
       available: store !== null && folder.available,
     }));
     this.#native = native;
-    for (const { folder, store } of folders) {
-      if (!store) continue;
-      this.#stores.set(folder.id, store);
-      store.onChange((change) => {
-        this.#changed(folder.id, change);
-      });
-    }
+    for (const { folder, store } of folders) if (store) this.#open(folder.id, store);
+  }
+
+  #open(id: string, store: FolderStore): void {
+    this.#stores.set(id, store);
+    store.onChange((change) => {
+      this.#changed(id, change);
+    });
   }
 
   // --- The folders -------------------------------------------------------------
@@ -59,6 +73,68 @@ export class FolderLibrary implements NoteRepository {
   /** The connected folders, in order (a new array whenever one changes). */
   folders(): readonly LibraryFolder[] {
     return this.#folders;
+  }
+
+  /**
+   * The tree's roots: every folder, sorted by its name as people read it, so
+   * every device that syncs shows them in the same order (ADR-031).
+   */
+  roots(): readonly RootFolder[] {
+    if (this.#roots?.of !== this.#folders) {
+      const roots = this.#folders
+        .map((folder) => ({
+          id: folder.id,
+          name: folderLabel(folder),
+          available: folder.available,
+        }))
+        .sort((a, b) => byName(a.name, b.name));
+      this.#roots = { of: this.#folders, roots };
+    }
+    return this.#roots.roots;
+  }
+
+  /** The name a folder syncs under: its alias, else its own name. */
+  labelOf(folder: string): string | null {
+    const known = this.#folders.find((f) => f.id === folder);
+    return known ? folderLabel(known) : null;
+  }
+
+  /**
+   * The open folder a synced folder's name stands for here: the first one
+   * with that name. Without one, a folder is made for it (ADR-031); null when
+   * none can be.
+   */
+  async folderFor(name: string): Promise<string | null> {
+    const known = this.#folders.find((f) => f.available && folderLabel(f) === name);
+    if (known && this.#stores.has(known.id)) return known.id;
+    const native = this.#native;
+    if (!native.create) return null;
+    let making = this.#making.get(name);
+    if (!making) {
+      making = native.create(name).then(async ({ folder, store }) => {
+        this.#folders = [...this.#folders, { ...folder, available: true }];
+        this.#open(folder.id, store);
+        if (this.#watching) this.#watching.push(await store.watch());
+        this.#tellFolders();
+        return folder.id;
+      });
+      this.#making.set(name, making);
+      making.finally(() => this.#making.delete(name)).catch(() => undefined);
+    }
+    return making;
+  }
+
+  /**
+   * Moves a note into another folder (its synced folder changed elsewhere):
+   * written there, placed like a new note, then its file here goes to the
+   * trash. Returns the note with its new id.
+   */
+  async moveTo(id: string, folder: string): Promise<Note> {
+    const note = await this.get(id);
+    if (!note) throw new FolderError("not_found", `${id} is not in the library`);
+    const moved = prefixed(folder, await this.#store(folder).receive(null, note.markdown));
+    await this.remove(id);
+    return moved;
   }
 
   /** Called when the folders change (an alias). Returns a function that stops it. */
@@ -130,11 +206,13 @@ export class FolderLibrary implements NoteRepository {
     for (const store of this.#stores.values()) store.followTitles(follow);
   }
 
-  /** Follows the changes other programs make to every folder. */
+  /** Follows the changes other programs make to every folder, those connected later too. */
   async watch(): Promise<() => void> {
     const stops = await Promise.all([...this.#stores.values()].map((store) => store.watch()));
+    this.#watching = stops;
     return () => {
       for (const stop of stops) stop();
+      this.#watching = null;
     };
   }
 
@@ -236,11 +314,13 @@ export class FolderLibrary implements NoteRepository {
 
   /**
    * Writes a version from elsewhere: over its file when `id` names one,
-   * else as a new file in the first open folder.
+   * else as a new file in `folder`, or the first open folder.
    */
-  async receive(id: string | null, markdown: string): Promise<Note> {
-    if (id === null)
-      return prefixed(this.#first(), await this.#store(this.#first()).receive(null, markdown));
+  async receive(id: string | null, markdown: string, into?: string): Promise<Note> {
+    if (id === null) {
+      const target = into !== undefined && this.#stores.has(into) ? into : this.#first();
+      return prefixed(target, await this.#store(target).receive(null, markdown));
+    }
     const { folder, path } = split(id);
     return prefixed(folder, await this.#store(folder).receive(path, markdown));
   }

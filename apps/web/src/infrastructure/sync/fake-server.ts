@@ -27,6 +27,10 @@ type StoredNote = {
   content: string;
   /** The text inside, for tests (the real server cannot read it). */
   markdown: string;
+  /** The folder's envelope, if the note has one. */
+  folderContent: string | null;
+  /** The folder's name inside, for tests. */
+  folderName: string | null;
   revision: number;
   deletedAt: string | null;
   seq: number;
@@ -36,6 +40,8 @@ type Json = Record<string, unknown>;
 
 export class FakeServer {
   readonly notes = new Map<string, StoredNote>();
+  /** False: a server from before synced folders, which refuses a note's `folder`. */
+  acceptsFolders = true;
   /** The account's key: the wrapped record, and the content key the server should not have. */
   #key: { record: KeyRecord; contentKey: CryptoKey; raw: Uint8Array<ArrayBuffer> } | null = null;
   #ready: Promise<unknown>;
@@ -346,25 +352,47 @@ export class FakeServer {
     return after <= before || this.used - before + after <= this.quota;
   }
 
-  /** A change made by another device, directly on the server. */
-  async write(id: string, markdown: string): Promise<void> {
+  /** A change made by another device, directly on the server; without a folder it keeps its own. */
+  async write(id: string, markdown: string, folder?: string): Promise<void> {
     await this.#ready;
     const key = this.#key;
     if (!key) throw new Error("No key to write with");
     const content = await encryptNote(key.contentKey, key.record.keyId, id, markdown);
     const existing = this.notes.get(id);
+    const name = folder ?? existing?.folderName ?? null;
     this.notes.set(id, {
       id,
       content,
       markdown,
+      folderName: name,
+      folderContent:
+        name === null
+          ? null
+          : await encryptNote(key.contentKey, key.record.keyId, `${id}/folder`, name),
       revision: (existing?.revision ?? 0) + 1,
       deletedAt: null,
       seq: this.#nextSeq(),
     });
   }
 
+  /**
+   * The folder a write names: its name, null for none, undefined when the
+   * write sends none; a Response when it is refused.
+   */
+  async #folder(id: string, body: Json): Promise<string | null | undefined | Response> {
+    if (!("folder" in body)) return undefined;
+    if (!this.acceptsFolders) return json(400, error("invalid_json", "unknown field folder"));
+    if (body.folder === "" || body.folder === null) return null;
+    const opened = await this.#open(`${id}/folder`, body.folder);
+    return opened instanceof Response
+      ? json(400, error("invalid_folder", "the folder is not encrypted"))
+      : opened;
+  }
+
   async #create(body: Json): Promise<Response> {
     const id = String(body.id);
+    const folder = await this.#folder(id, body);
+    if (folder instanceof Response) return folder;
     const markdown = await this.#open(id, body.content);
     if (markdown instanceof Response) return markdown;
     const existing = this.notes.get(id);
@@ -374,6 +402,8 @@ export class FakeServer {
       id,
       content: String(body.content),
       markdown,
+      folderName: folder ?? null,
+      folderContent: typeof folder === "string" ? String(body.folder) : null,
       revision: 1,
       deletedAt: null,
       seq: this.#nextSeq(),
@@ -383,6 +413,8 @@ export class FakeServer {
   }
 
   async #update(id: string, body: Json): Promise<Response> {
+    const folder = await this.#folder(id, body);
+    if (folder instanceof Response) return folder;
     const markdown = await this.#open(id, body.content);
     if (markdown instanceof Response) return markdown;
     const note = this.notes.get(id);
@@ -393,6 +425,10 @@ export class FakeServer {
     Object.assign(note, {
       content: String(body.content),
       markdown,
+      // Sent none: the note keeps its own.
+      ...(folder === undefined
+        ? {}
+        : { folderName: folder, folderContent: folder === null ? null : String(body.folder) }),
       revision: note.revision + 1,
       deletedAt: null,
       seq: this.#nextSeq(),
@@ -406,6 +442,8 @@ export class FakeServer {
     if (note.revision !== base) return conflict(note);
     Object.assign(note, {
       content: "",
+      folderName: null,
+      folderContent: null,
       revision: note.revision + 1,
       deletedAt: "2026-09-28T10:00:00Z",
       seq: this.#nextSeq(),
@@ -440,6 +478,7 @@ function wire(note: StoredNote): Json {
   return {
     id: note.id,
     content: note.content,
+    ...(note.folderContent === null ? {} : { folder: note.folderContent }),
     revision: note.revision,
     created_at: "2026-09-28T10:00:00Z",
     updated_at: "2026-09-28T10:00:00Z",

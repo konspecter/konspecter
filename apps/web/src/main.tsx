@@ -4,11 +4,13 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { registerSW } from "virtual:pwa-register";
+import type { FolderRoots } from "./application/notes/folder-roots";
 import type { NoteRepository } from "./application/notes/note-repository";
 import type { UpdateCheck } from "./domain/settings/settings";
 import {
   addFolder,
   appInfo,
+  createSyncedFolder,
   folderBridge,
   isDesktop,
   keychainCredentials,
@@ -19,12 +21,14 @@ import {
   resetFolders,
   revealFolder,
   setFolderAlias,
+  type LibraryFolder,
 } from "./infrastructure/desktop/desktop";
 import { downloadUrl, watchReleases } from "./infrastructure/desktop/releases";
 import { FolderLibrary } from "./infrastructure/folder/folder-library";
 import { FolderStore } from "./infrastructure/folder/folder-store";
 import { FolderSync } from "./infrastructure/folder/folder-sync";
 import { isNativeMobile, nativeBackButton } from "./infrastructure/mobile/mobile";
+import { NoteRoots } from "./infrastructure/storage/note-roots";
 import { openNoteStore } from "./infrastructure/storage/note-store";
 import { SyncEngine } from "./infrastructure/sync/sync-engine";
 import { App } from "./presentation/app/App";
@@ -137,18 +141,25 @@ try {
 
   // On the desktop the library is the connected folders of Markdown files,
   // ~/Konspecter at first (ADR-024, ADR-030); elsewhere it is the app library (IndexedDB).
+  const openFolder = (folder: LibraryFolder) =>
+    new FolderStore(folderBridge(folder.id), store, {
+      followTitles: settings.fileNames === "title",
+      readingPrefix: `file:${folder.id}/`,
+    });
   const folderLibrary = isDesktop()
     ? new FolderLibrary(
         (await libraryFolders()).map((folder) => ({
           folder,
-          store: folder.available
-            ? new FolderStore(folderBridge(folder.id), store, {
-                followTitles: settings.fileNames === "title",
-                readingPrefix: `file:${folder.id}/`,
-              })
-            : null,
+          store: folder.available ? openFolder(folder) : null,
         })),
-        { setAlias: setFolderAlias },
+        {
+          setAlias: setFolderAlias,
+          // A synced folder this device has none of is made and connected (ADR-031).
+          async create(name) {
+            const folder = await createSyncedFolder(name);
+            return { folder, store: openFolder(folder) };
+          },
+        },
       )
     : null;
   const repository: NoteRepository = folderLibrary ?? store;
@@ -192,6 +203,16 @@ try {
         }),
       }
     : undefined;
+
+  // The tree's roots: the connected folders, or the folders the notes are filed in (ADR-031).
+  const roots: FolderRoots = folderLibrary
+    ? {
+        subscribe: (listener) => folderLibrary.subscribeFolders(listener),
+        getSnapshot: () => folderLibrary.roots(),
+        folderOf: (noteId) => folderLibrary.folderOf(noteId),
+        tags: (folder) => folderLibrary.folderTags(folder),
+      }
+    : await NoteRoots.open(store);
 
   // Closing the desktop window waits for the open note's pending writes.
   if (isDesktop()) void onWindowClose(flushBeforeClosing);
@@ -252,6 +273,7 @@ try {
             return store.saveSettings(next);
           }}
           library={library}
+          roots={roots}
           updates={updates}
           checkForRelease={checkForRelease}
           sync={sync}

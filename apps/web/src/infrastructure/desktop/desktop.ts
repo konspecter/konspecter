@@ -282,6 +282,16 @@ export async function addFolder(): Promise<LibraryFolder | null> {
   return value === null || value === undefined ? null : parseLibraryFolder(value);
 }
 
+/**
+ * Makes a folder for a synced folder's name that no connected folder has
+ * here (ADR-031): `Konspecter <name>` in the home folder (` 2`, ` 3` … when
+ * taken), connected and watched at once, aliased `name`. Fails like
+ * `addFolder` when it would overlap a connected folder.
+ */
+export async function createSyncedFolder(name: string): Promise<LibraryFolder> {
+  return parseLibraryFolder(await folderCommand("folder_create_synced", { name }));
+}
+
 /** Disconnects a folder; its files stay where they are. */
 export async function removeFolder(folder: string): Promise<void> {
   await folderCommand("folder_remove", { folder });

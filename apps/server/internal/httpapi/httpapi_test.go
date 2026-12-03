@@ -195,7 +195,7 @@ func (f *fakeRepository) fits(userID, id, content string, defaultQuota int64) er
 	return nil
 }
 
-func (f *fakeRepository) CreateNote(_ context.Context, userID, id, content, keyID string, defaultQuota int64) (notes.Note, error) {
+func (f *fakeRepository) CreateNote(_ context.Context, userID, id, content, keyID string, defaultQuota int64, folder string) (notes.Note, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.checkKey(userID, keyID); err != nil {
@@ -209,7 +209,7 @@ func (f *fakeRepository) CreateNote(_ context.Context, userID, id, content, keyI
 		return notes.Note{}, &notes.ConflictError{Current: n}
 	}
 	now := time.Date(2026, 9, 28, 10, 0, 0, 0, time.UTC)
-	n := notes.Note{ID: id, Content: content, Revision: 1, CreatedAt: now, UpdatedAt: now}
+	n := notes.Note{ID: id, Content: content, Folder: folder, Revision: 1, CreatedAt: now, UpdatedAt: now}
 	f.notes[key] = n
 	f.touch(key)
 	return n, nil
@@ -240,7 +240,7 @@ func (f *fakeRepository) change(userID, id string, base int64, restores bool, ch
 	return n, nil
 }
 
-func (f *fakeRepository) UpdateNote(_ context.Context, userID, id, content, keyID string, base, defaultQuota int64) (notes.Note, error) {
+func (f *fakeRepository) UpdateNote(_ context.Context, userID, id, content, keyID string, base, defaultQuota int64, folder *string) (notes.Note, error) {
 	check := func() error {
 		if err := f.checkKey(userID, keyID); err != nil {
 			return err
@@ -249,6 +249,9 @@ func (f *fakeRepository) UpdateNote(_ context.Context, userID, id, content, keyI
 	}
 	return f.change(userID, id, base, true, check, func(n *notes.Note) {
 		n.Content = content
+		if folder != nil {
+			n.Folder = *folder
+		}
 		n.DeletedAt = nil
 	})
 }
@@ -258,6 +261,7 @@ func (f *fakeRepository) DeleteNote(_ context.Context, userID, id string, base i
 		now := time.Now()
 		n.DeletedAt = &now
 		n.Content = ""
+		n.Folder = ""
 	})
 }
 
@@ -686,6 +690,42 @@ func TestNoteCRUD(t *testing.T) {
 	}
 	if r := call(t, server, "GET", "/api/notes/n1", adaToken, ""); r.status != http.StatusNotFound {
 		t.Errorf("get after delete = %d", r.status)
+	}
+}
+
+func TestNotesCarryTheirFolder(t *testing.T) {
+	server, _ := newTestServer(t)
+	create := fmt.Sprintf(`{"id":"n1","content":%q,"folder":%q}`, sealed("v1"), sealed("Work"))
+	if r := call(t, server, "POST", "/api/notes", adaToken, create); r.status != http.StatusCreated || r.body["folder"] != sealed("Work") {
+		t.Fatalf("create = %d %v", r.status, r.body)
+	}
+	// An app that sends no folder keeps the note's.
+	if r := call(t, server, "PUT", "/api/notes/n1", adaToken, updateBody("v2", 1)); r.status != http.StatusOK || r.body["folder"] != sealed("Work") {
+		t.Errorf("update without a folder = %d %v", r.status, r.body)
+	}
+	moved := fmt.Sprintf(`{"content":%q,"base_revision":2,"folder":%q}`, sealed("v3"), sealed("Home"))
+	if r := call(t, server, "PUT", "/api/notes/n1", adaToken, moved); r.status != http.StatusOK || r.body["folder"] != sealed("Home") {
+		t.Errorf("update with a folder = %d %v", r.status, r.body)
+	}
+	r := call(t, server, "GET", "/api/sync?since=0", adaToken, "")
+	if list, _ := r.body["notes"].([]any); len(list) != 1 || list[0].(map[string]any)["folder"] != sealed("Home") {
+		t.Errorf("sync = %v", r.body)
+	}
+	// A note without a folder has none on the wire.
+	call(t, server, "POST", "/api/notes", adaToken, noteBody("n2", "x"))
+	if r := call(t, server, "GET", "/api/notes/n2", adaToken, ""); r.body["folder"] != nil {
+		t.Errorf("a note without a folder = %v", r.body)
+	}
+
+	for name, folder := range map[string]string{
+		"plain":       "Work",
+		"another key": sealedWith("old-key", "Work"),
+		"too large":   sealed(strings.Repeat("w", 2048)),
+	} {
+		body := fmt.Sprintf(`{"id":"n3","content":%q,"folder":%q}`, sealed("x"), folder)
+		if r := call(t, server, "POST", "/api/notes", adaToken, body); r.status != http.StatusBadRequest || errorCode(r) != "invalid_folder" {
+			t.Errorf("%s folder: %d %v", name, r.status, r.body)
+		}
 	}
 }
 

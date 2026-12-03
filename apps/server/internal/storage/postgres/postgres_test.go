@@ -98,7 +98,7 @@ func TestMigrateIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"001_initial.sql", "002_sync.sql", "003_accounts.sql", "004_identities.sql", "005_devices.sql", "006_e2e.sql", "007_connect_codes.sql", "008_locale.sql", "009_entitlements.sql", "010_connect_key.sql", "011_free_sync.sql", "012_sync_quota.sql", "013_device_wipe.sql"}
+	want := []string{"001_initial.sql", "002_sync.sql", "003_accounts.sql", "004_identities.sql", "005_devices.sql", "006_e2e.sql", "007_connect_codes.sql", "008_locale.sql", "009_entitlements.sql", "010_connect_key.sql", "011_free_sync.sql", "012_sync_quota.sql", "013_device_wipe.sql", "014_note_folder.sql"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Errorf("applied migrations = %v, want %v", names, want)
 	}
@@ -154,12 +154,44 @@ func TestUsersAndTokens(t *testing.T) {
 	}
 }
 
+func TestNotesKeepTheirFolder(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	user := createUser(t, db, "ada@example.com")
+
+	created, err := db.CreateNote(ctx, user.ID, "n1", "v1", testKeyID, testQuota, "ksp1.k1.work")
+	if err != nil || created.Folder != "ksp1.k1.work" {
+		t.Fatalf("created = %+v, %v", created, err)
+	}
+	// No folder sent (an older app): the note keeps its own.
+	kept, err := db.UpdateNote(ctx, user.ID, "n1", "v2", testKeyID, 1, testQuota, nil)
+	if err != nil || kept.Folder != "ksp1.k1.work" {
+		t.Errorf("update without a folder = %+v, %v", kept, err)
+	}
+	home := "ksp1.k1.home"
+	moved, err := db.UpdateNote(ctx, user.ID, "n1", "v3", testKeyID, 2, testQuota, &home)
+	if err != nil || moved.Folder != home {
+		t.Errorf("update with a folder = %+v, %v", moved, err)
+	}
+	if changed, _, _ := db.Changes(ctx, user.ID, 0, 10); len(changed) != 1 || changed[0].Folder != home {
+		t.Errorf("changes = %+v", changed)
+	}
+	deleted, err := db.DeleteNote(ctx, user.ID, "n1", 3)
+	if err != nil || deleted.Folder != "" {
+		t.Errorf("deleted = %+v, %v (the folder goes with the content)", deleted, err)
+	}
+	plain, err := db.CreateNote(ctx, user.ID, "n2", "x", testKeyID, testQuota, "")
+	if err != nil || plain.Folder != "" {
+		t.Errorf("a note without a folder = %+v, %v", plain, err)
+	}
+}
+
 func TestNoteLifecycle(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
 	user := createUser(t, db, "ada@example.com")
 
-	created, err := db.CreateNote(ctx, user.ID, "n1", "# One", testKeyID, testQuota)
+	created, err := db.CreateNote(ctx, user.ID, "n1", "# One", testKeyID, testQuota, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,11 +199,11 @@ func TestNoteLifecycle(t *testing.T) {
 		t.Errorf("created = %+v", created)
 	}
 	var conflict *notes.ConflictError
-	if _, err := db.CreateNote(ctx, user.ID, "n1", "again", testKeyID, testQuota); !errors.As(err, &conflict) || conflict.Current.Content != "# One" || conflict.Current.Revision != 1 {
+	if _, err := db.CreateNote(ctx, user.ID, "n1", "again", testKeyID, testQuota, ""); !errors.As(err, &conflict) || conflict.Current.Content != "# One" || conflict.Current.Revision != 1 {
 		t.Errorf("duplicate create error = %v, want ConflictError with the current note", err)
 	}
 
-	updated, err := db.UpdateNote(ctx, user.ID, "n1", "# One, edited", testKeyID, 1, testQuota)
+	updated, err := db.UpdateNote(ctx, user.ID, "n1", "# One, edited", testKeyID, 1, testQuota, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,14 +239,14 @@ func TestStaleRevisionsConflict(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
 	user := createUser(t, db, "ada@example.com")
-	if _, err := db.CreateNote(ctx, user.ID, "n1", "v1", testKeyID, testQuota); err != nil {
+	if _, err := db.CreateNote(ctx, user.ID, "n1", "v1", testKeyID, testQuota, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.UpdateNote(ctx, user.ID, "n1", "v2 from device A", testKeyID, 1, testQuota); err != nil {
+	if _, err := db.UpdateNote(ctx, user.ID, "n1", "v2 from device A", testKeyID, 1, testQuota, nil); err != nil {
 		t.Fatal(err)
 	}
 
-	_, err := db.UpdateNote(ctx, user.ID, "n1", "v2 from device B", testKeyID, 1, testQuota)
+	_, err := db.UpdateNote(ctx, user.ID, "n1", "v2 from device B", testKeyID, 1, testQuota, nil)
 	var conflict *notes.ConflictError
 	if !errors.As(err, &conflict) {
 		t.Fatalf("stale update error = %v, want ConflictError", err)
@@ -229,14 +261,14 @@ func TestStaleRevisionsConflict(t *testing.T) {
 	if _, err := db.DeleteNote(ctx, user.ID, "n1", 2); err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.UpdateNote(ctx, user.ID, "n1", "stale edit after delete", testKeyID, 2, testQuota)
+	_, err = db.UpdateNote(ctx, user.ID, "n1", "stale edit after delete", testKeyID, 2, testQuota, nil)
 	if !errors.As(err, &conflict) || !conflict.Current.Deleted() || conflict.Current.Revision != 3 {
 		t.Errorf("stale update of deleted note error = %v, want conflict with deleted current", err)
 	}
 	if _, err := db.DeleteNote(ctx, user.ID, "n1", 3); !errors.As(err, &conflict) || !conflict.Current.Deleted() {
 		t.Errorf("delete of deleted note error = %v, want conflict", err)
 	}
-	if _, err := db.UpdateNote(ctx, user.ID, "missing", "x", testKeyID, 1, testQuota); !errors.Is(err, notes.ErrNotFound) {
+	if _, err := db.UpdateNote(ctx, user.ID, "missing", "x", testKeyID, 1, testQuota, nil); !errors.Is(err, notes.ErrNotFound) {
 		t.Errorf("update of missing note error = %v", err)
 	}
 }
@@ -245,7 +277,7 @@ func TestDeletedNotes(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
 	user := createUser(t, db, "ada@example.com")
-	if _, err := db.CreateNote(ctx, user.ID, "n1", "v1", testKeyID, testQuota); err != nil {
+	if _, err := db.CreateNote(ctx, user.ID, "n1", "v1", testKeyID, testQuota, ""); err != nil {
 		t.Fatal(err)
 	}
 	deleted, err := db.DeleteNote(ctx, user.ID, "n1", 1)
@@ -255,14 +287,14 @@ func TestDeletedNotes(t *testing.T) {
 
 	// Creating over a tombstone conflicts, with the tombstone (its content
 	// cleared) as current.
-	_, err = db.CreateNote(ctx, user.ID, "n1", "again", testKeyID, testQuota)
+	_, err = db.CreateNote(ctx, user.ID, "n1", "again", testKeyID, testQuota, "")
 	var conflict *notes.ConflictError
 	if !errors.As(err, &conflict) || !conflict.Current.Deleted() || conflict.Current.Revision != 2 || conflict.Current.Content != "" {
 		t.Fatalf("create over tombstone error = %v, want ConflictError with the tombstone", err)
 	}
 
 	// An edit at the tombstone's revision restores the note (edits beat deletions).
-	restored, err := db.UpdateNote(ctx, user.ID, "n1", "v2, restored", testKeyID, 2, testQuota)
+	restored, err := db.UpdateNote(ctx, user.ID, "n1", "v2, restored", testKeyID, 2, testQuota, nil)
 	if err != nil {
 		t.Fatalf("restore: %v", err)
 	}
@@ -295,7 +327,7 @@ func TestConcurrentUpdatesOnlyOneWins(t *testing.T) {
 	db := openTestDB(t)
 	ctx := context.Background()
 	user := createUser(t, db, "ada@example.com")
-	if _, err := db.CreateNote(ctx, user.ID, "n1", "v1", testKeyID, testQuota); err != nil {
+	if _, err := db.CreateNote(ctx, user.ID, "n1", "v1", testKeyID, testQuota, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -303,7 +335,7 @@ func TestConcurrentUpdatesOnlyOneWins(t *testing.T) {
 	results := make(chan error, 8)
 	for i := range 8 {
 		wg.Go(func() {
-			_, err := db.UpdateNote(ctx, user.ID, "n1", "writer "+string(rune('a'+i)), testKeyID, 1, testQuota)
+			_, err := db.UpdateNote(ctx, user.ID, "n1", "writer "+string(rune('a'+i)), testKeyID, 1, testQuota, nil)
 			results <- err
 		})
 	}
@@ -331,16 +363,16 @@ func TestUsersCannotSeeEachOthersNotes(t *testing.T) {
 	ctx := context.Background()
 	ada := createUser(t, db, "ada@example.com")
 	bob := createUser(t, db, "bob@example.com")
-	if _, err := db.CreateNote(ctx, ada.ID, "shared-id", "Ada's", testKeyID, testQuota); err != nil {
+	if _, err := db.CreateNote(ctx, ada.ID, "shared-id", "Ada's", testKeyID, testQuota, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.GetNote(ctx, bob.ID, "shared-id"); !errors.Is(err, notes.ErrNotFound) {
 		t.Errorf("Bob read Ada's note: %v", err)
 	}
-	if _, err := db.CreateNote(ctx, bob.ID, "shared-id", "Bob's", testKeyID, testQuota); err != nil {
+	if _, err := db.CreateNote(ctx, bob.ID, "shared-id", "Bob's", testKeyID, testQuota, ""); err != nil {
 		t.Errorf("same id for another user: %v", err)
 	}
-	if _, err := db.UpdateNote(ctx, bob.ID, "shared-id", "overwrite", testKeyID, 1, testQuota); err != nil {
+	if _, err := db.UpdateNote(ctx, bob.ID, "shared-id", "overwrite", testKeyID, 1, testQuota, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := db.GetNote(ctx, ada.ID, "shared-id"); got.Content != "Ada's" {
@@ -354,13 +386,13 @@ func TestChangesAreIncrementalAndOrdered(t *testing.T) {
 	user := createUser(t, db, "ada@example.com")
 	other := createUser(t, db, "bob@example.com")
 
-	if _, err := db.CreateNote(ctx, user.ID, "a", "A", testKeyID, testQuota); err != nil {
+	if _, err := db.CreateNote(ctx, user.ID, "a", "A", testKeyID, testQuota, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.CreateNote(ctx, user.ID, "b", "B", testKeyID, testQuota); err != nil {
+	if _, err := db.CreateNote(ctx, user.ID, "b", "B", testKeyID, testQuota, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.CreateNote(ctx, other.ID, "x", "not Ada's", testKeyID, testQuota); err != nil {
+	if _, err := db.CreateNote(ctx, other.ID, "x", "not Ada's", testKeyID, testQuota, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -369,14 +401,14 @@ func TestChangesAreIncrementalAndOrdered(t *testing.T) {
 		t.Fatalf("Changes = %+v, %d, %v", all, cursor, err)
 	}
 
-	if _, err := db.UpdateNote(ctx, user.ID, "a", "A2", testKeyID, 1, testQuota); err != nil {
+	if _, err := db.UpdateNote(ctx, user.ID, "a", "A2", testKeyID, 1, testQuota, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.DeleteNote(ctx, user.ID, "b", 1); err != nil {
 		t.Fatal(err)
 	}
 	// A failed (conflicting) change must not consume a sequence number.
-	if _, err := db.UpdateNote(ctx, user.ID, "a", "stale", testKeyID, 1, testQuota); err == nil {
+	if _, err := db.UpdateNote(ctx, user.ID, "a", "stale", testKeyID, 1, testQuota, nil); err == nil {
 		t.Fatal("stale update succeeded")
 	}
 
@@ -432,19 +464,19 @@ func TestTheQuotaBoundsWhatAnAccountStores(t *testing.T) {
 	user := createUser(t, db, "ada@example.com")
 	other := createUser(t, db, "bob@example.com")
 	const quota = 10
-	if _, err := db.CreateNote(ctx, user.ID, "a", "123456", testKeyID, quota); err != nil {
+	if _, err := db.CreateNote(ctx, user.ID, "a", "123456", testKeyID, quota, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.CreateNote(ctx, other.ID, "x", "0123456789", testKeyID, quota); err != nil {
+	if _, err := db.CreateNote(ctx, other.ID, "x", "0123456789", testKeyID, quota, ""); err != nil {
 		t.Fatalf("another account's notes counted: %v", err)
 	}
-	if _, err := db.CreateNote(ctx, user.ID, "b", "12345", testKeyID, quota); !errors.Is(err, notes.ErrQuotaExceeded) {
+	if _, err := db.CreateNote(ctx, user.ID, "b", "12345", testKeyID, quota, ""); !errors.Is(err, notes.ErrQuotaExceeded) {
 		t.Errorf("create past the quota error = %v; want ErrQuotaExceeded", err)
 	}
-	if _, err := db.CreateNote(ctx, user.ID, "b", "1234", testKeyID, quota); err != nil {
+	if _, err := db.CreateNote(ctx, user.ID, "b", "1234", testKeyID, quota, ""); err != nil {
 		t.Fatalf("create up to the quota: %v", err)
 	}
-	if _, err := db.UpdateNote(ctx, user.ID, "a", "1234567", testKeyID, 1, quota); !errors.Is(err, notes.ErrQuotaExceeded) {
+	if _, err := db.UpdateNote(ctx, user.ID, "a", "1234567", testKeyID, 1, quota, nil); !errors.Is(err, notes.ErrQuotaExceeded) {
 		t.Errorf("update past the quota error = %v; want ErrQuotaExceeded", err)
 	}
 	if got, err := db.Storage(ctx, user.ID, quota); err != nil || got != (notes.Storage{Used: 10, Quota: 10}) {
@@ -457,7 +489,7 @@ func TestTheQuotaBoundsWhatAnAccountStores(t *testing.T) {
 	if err := db.SetQuota(ctx, user.ID, &small); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.UpdateNote(ctx, user.ID, "a", "12", testKeyID, 1, quota); err != nil {
+	if _, err := db.UpdateNote(ctx, user.ID, "a", "12", testKeyID, 1, quota, nil); err != nil {
 		t.Errorf("shrinking over the quota: %v", err)
 	}
 	if _, err := db.DeleteNote(ctx, user.ID, "b", 1); err != nil {

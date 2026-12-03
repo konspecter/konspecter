@@ -110,21 +110,25 @@ may not contain unknown fields. Errors look like `{"error": {"code": "…", "mes
 
 ### Notes and sync (bearer token)
 
-| Method & path                | Body / query                 | Success                                                                                                             | Errors                                                                      |
-| ---------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `GET /healthz`               | (no auth)                    | 200                                                                                                                 |                                                                             |
-| `GET /api/notes`             |                              | 200 `{notes: [...]}` (not deleted)                                                                                  | 401                                                                         |
-| `GET /api/notes/{id}`        |                              | 200 note                                                                                                            | 404                                                                         |
-| `POST /api/notes`            | `{id, content}`              | 201 note, `Location`                                                                                                | 400, 409 `revision_conflict` (id taken), 409 key (\*), 507 `quota_exceeded` |
-| `PUT /api/notes/{id}`        | `{content, base_revision}`   | 200 note (restores a deleted note at its revision)                                                                  | 404, 409 `revision_conflict`, 409 key (\*), 507 `quota_exceeded`            |
-| `GET /api/quota`             | (no auth)                    | 200 `{quota}`: the server's quota in bytes, for the terms                                                           |                                                                             |
-| `DELETE /api/notes/{id}`     | `?base_revision=N`           | 204                                                                                                                 | 404, 409 `revision_conflict`                                                |
-| `GET /api/sync`              | `?since=cursor&limit=1..500` | 200 `{notes, cursor, more, key_id}` (tombstones included)                                                           | 400                                                                         |
-| `GET /api/events`            |                              | 200 `text/event-stream` (see below)                                                                                 | 401, 429 `too_many_streams`, 503                                            |
-| `DELETE /api/tokens/current` |                              | 204 (this device signs out and leaves the account's list; also a device asked to wipe itself, which so says it has) | 401                                                                         |
+| Method & path                | Body / query                        | Success                                                                                                             | Errors                                                                      |
+| ---------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `GET /healthz`               | (no auth)                           | 200                                                                                                                 |                                                                             |
+| `GET /api/notes`             |                                     | 200 `{notes: [...]}` (not deleted)                                                                                  | 401                                                                         |
+| `GET /api/notes/{id}`        |                                     | 200 note                                                                                                            | 404                                                                         |
+| `POST /api/notes`            | `{id, content, folder?}`            | 201 note, `Location`                                                                                                | 400, 409 `revision_conflict` (id taken), 409 key (\*), 507 `quota_exceeded` |
+| `PUT /api/notes/{id}`        | `{content, base_revision, folder?}` | 200 note (restores a deleted note at its revision)                                                                  | 404, 409 `revision_conflict`, 409 key (\*), 507 `quota_exceeded`            |
+| `GET /api/quota`             | (no auth)                           | 200 `{quota}`: the server's quota in bytes, for the terms                                                           |                                                                             |
+| `DELETE /api/notes/{id}`     | `?base_revision=N`                  | 204                                                                                                                 | 404, 409 `revision_conflict`                                                |
+| `GET /api/sync`              | `?since=cursor&limit=1..500`        | 200 `{notes, cursor, more, key_id}` (tombstones included)                                                           | 400                                                                         |
+| `GET /api/events`            |                                     | 200 `text/event-stream` (see below)                                                                                 | 401, 429 `too_many_streams`, 503                                            |
+| `DELETE /api/tokens/current` |                                     | 204 (this device signs out and leaves the account's list; also a device asked to wipe itself, which so says it has) | 401                                                                         |
 
-A note is `{id, content, revision, created_at, updated_at, deleted_at?}`, where `content` is
-the envelope `ksp1.<key_id>.<base64url>`. (\*) Content that is not an envelope is
+A note is `{id, content, folder?, revision, created_at, updated_at, deleted_at?}`, where
+`content` is the envelope `ksp1.<key_id>.<base64url>`. `folder` is the name of the library
+folder the note is filed in, an envelope under the same key
+([ADR-031](decisions/ADR-031-synced-folders.md)); one that is not, or is over 2 KiB, is
+`400 invalid_folder`. A `PUT` without it keeps the note's folder (unless the note was under
+another key), and a deletion clears it. (\*) Content that is not an envelope is
 `400 invalid_content`; without a key it is `409 encryption_required`; under another key
 `409 key_mismatch`. `key_id` in `/api/sync` is the account's current key (`null` without
 one), so a device holding another key knows to unlock the new one.

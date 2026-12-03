@@ -49,6 +49,7 @@ export const en = {
   "newNote.noFolder": "Add a folder first: Konspecter keeps every conspect as a file in one.",
   "tree.expand": "Expand #{tag}",
   "tree.collapse": "Collapse #{tag}",
+  "tree.noFolder": "Not in a folder",
   "tree.expandFolder": "Expand {folder}",
   "tree.collapseFolder": "Collapse {folder}",
   "tree.expandHeadings": "Show the headings of {title}",

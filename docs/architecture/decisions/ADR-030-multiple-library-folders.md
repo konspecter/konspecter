@@ -1,7 +1,9 @@
 # ADR-030: Several library folders at once
 
 Status: accepted (2026-11-11). Extends [ADR-024](ADR-024-desktop-folder-sync.md), whose
-desktop library was one folder.
+desktop library was one folder. Extended by [ADR-031](ADR-031-synced-folders.md): the folders
+sync, so a note new to a device goes into the folder of its name, and roots are sorted by
+name.
 
 ## Context
 

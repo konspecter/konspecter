@@ -29,7 +29,9 @@ On the desktop the notes are files, synced through `FolderSync` instead of `Note
   (`deleted_at`). It also returns the next `cursor`, whether there is `more`, and the
   account's current `key_id`.
 - Notes arrive and leave as envelopes (`content`); a write under any key but the current
-  one is refused (`409 encryption_required` / `key_mismatch`).
+  one is refused (`409 encryption_required` / `key_mismatch`). A note may carry the name of
+  its library folder (`folder`), an envelope too; a write without one keeps it
+  ([ADR-031](decisions/ADR-031-synced-folders.md)).
 - Pushes use the note endpoints with `base_revision`. A stale base gets `409` with the
   current version, and so does creating an id that exists (see [server](server.md)). An
   update at a deleted note's revision restores it.
@@ -65,7 +67,9 @@ One entry per note (`domain/sync/sync-state.ts`):
 
 `ApiClient` is the only place notes are encrypted: with the unlocked key it sends every note
 as `ksp1.<key_id>.<base64url>` (AES-256-GCM, the note id as additional data) and decrypts
-every note it receives, deleted ones aside. Everything above it (the engine, conflict
+every note it receives, deleted ones aside. A note's folder name is sealed the same way for
+`<note id>/folder`; one that cannot be read counts as none. A server from before synced
+folders refuses the field (`invalid_json`): the write is sent again without it. Everything above it (the engine, conflict
 resolution, the note store) works with plain Markdown, exactly as before.
 
 - **Locked:** without the key nothing is sent or read, and the engine's state is `locked`:
@@ -195,7 +199,15 @@ syncedHash, blocked }`. `path` is the file's id in the library (`<folder id>/<pa
   tells the engine, which starts a cycle as after a local save.
 - **Pulled notes** are written with `FolderLibrary.receive` (exact text, placed and named like
   a new note; moved when the chain changes) and `remove` (to the trash), as remote changes.
-  A note this device has no file for goes into the first folder.
+- **Folders sync by name** ([ADR-031](decisions/ADR-031-synced-folders.md)). Each link keeps
+  the folder name the server has (`folder`). A push names the file's folder (its alias, else
+  its own name); a link whose file is in a folder of another name is pending, so a new alias
+  re-uploads its folder's notes. A link the server files nowhere is pending for its folder
+  only outside the first folder: notes from other devices landed in the first one before
+  folders synced. A pulled note goes into the open folder of its name
+  (`FolderLibrary.folderFor`), which is made and connected when there is none
+  (`Konspecter <name>` in the home folder, native `folder_create_synced`); a note in another
+  folder moves there (`moveTo`). Without a name it goes into the first folder.
 - **Dormant links:** a link into a folder that is not open (removed, not found, or its files
   unreadable when the app started) is left
   out of the sync entries and answers every pull with "unchanged", deletions included. The

@@ -22,6 +22,7 @@ import {
   type NoteSummary,
 } from "../../application/notes/note-catalog";
 import type { NoteRepository } from "../../application/notes/note-repository";
+import { NO_FOLDER, type FolderRoots, type RootFolder } from "../../application/notes/folder-roots";
 import { savesSettled } from "../../application/notes/autosave";
 import { recentWithPins } from "../../application/notes/note-pins";
 import type { TagNames, TreeHeadings } from "../../domain/settings/settings";
@@ -33,10 +34,9 @@ import {
   NewNoteIcon,
   SidebarIcon,
 } from "@konspecter/ui/icons";
-import { folderLabel, type LibraryControls, type LibraryFolder } from "../app/library";
+import type { LibraryControls, LibraryFolder } from "../app/library";
 import { addFolderRefusal } from "./LibraryFolders";
 import { FolderActionDialog, folderMenuItems, type FolderAction } from "./FolderActions";
-import { useLibraryFolders } from "../hooks/use-library-folders";
 import type { NewNoteState } from "./new-note";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
@@ -52,8 +52,10 @@ import { rich } from "../i18n/rich";
 type SidebarProps = {
   store: NoteRepository;
   catalog: NoteCatalog;
-  /** Desktop: the connected folders; several are the tree's roots. */
+  /** Desktop: the connected folders, for their roots' menus. */
   library?: LibraryControls | undefined;
+  /** The synced folders: several are the tree's roots (ADR-030, ADR-031). */
+  roots?: FolderRoots | undefined;
   open: boolean;
   /** The note open in the main area, if any. */
   currentNoteId: string | null;
@@ -237,6 +239,7 @@ export const Sidebar = memo(function Sidebar({
   store,
   catalog,
   library: folderLibrary,
+  roots,
   open,
   currentNoteId,
   activeTag,
@@ -295,6 +298,20 @@ export const Sidebar = memo(function Sidebar({
       folderId === null
         ? undefined
         : folderLibrary?.folders.getSnapshot().find((f) => f.id === folderId);
+    // Web and mobile: a synced folder's root makes new notes in it.
+    if (folderId !== null && !folder) {
+      return [
+        {
+          label: t("folder.newNote"),
+          onSelect: () => {
+            onNavigate();
+            const state: NewNoteState =
+              folderId === NO_FOLDER ? {} : { folder: folderId, folderChosen: true };
+            void navigate("/conspects/new", { state });
+          },
+        },
+      ];
+    }
     if (folder && folderLibrary) {
       return folderMenuItems(folder, folderLibrary, {
         newNote: () => {
@@ -408,7 +425,7 @@ export const Sidebar = memo(function Sidebar({
       >
         <SidebarTags
           store={store}
-          folderLibrary={folderLibrary}
+          roots={roots}
           library={library}
           untagged={untagged}
           activeTag={activeTag}
@@ -574,8 +591,8 @@ function SidebarPane({
 
 type SidebarTagsProps = {
   store: NoteRepository;
-  /** Desktop: the connected folders; with several, each is a root. */
-  folderLibrary?: LibraryControls | undefined;
+  /** The synced folders; with several, each is a root. */
+  roots?: FolderRoots | undefined;
   /** Changes whenever a note changes: the tags are read again then. */
   library: unknown;
   /** The notes without a tag, by title: at the tree's root. */
@@ -611,11 +628,17 @@ function rememberFoldedRoots(folded: ReadonlySet<string>): void {
  * The tag tree: not a pane, so neither folded nor titled; it scrolls on its
  * own. With several folders, each is a root holding its own tree (ADR-030).
  */
+const NO_ROOTS: readonly RootFolder[] = [];
+const noRoots = { subscribe: () => () => undefined, getSnapshot: () => NO_ROOTS };
+
 function SidebarTags(props: SidebarTagsProps) {
-  const folders = useLibraryFolders(props.folderLibrary);
+  const { roots } = props;
+  const folders = useSyncExternalStore(
+    (roots ?? noRoots).subscribe,
+    (roots ?? noRoots).getSnapshot,
+  );
   const [folded, setFolded] = useState(foldedRoots);
-  const { folderLibrary } = props;
-  if (!folderLibrary || folders.length < 2) return <SingleTree {...props} />;
+  if (!roots || folders.length < 2) return <SingleTree {...props} />;
   const toggle = (id: string, expanded: boolean) => {
     const next = new Set(folded);
     if (expanded) next.delete(id);
@@ -631,21 +654,14 @@ function SidebarTags(props: SidebarTagsProps) {
             <FolderRoot
               key={folder.id}
               id={folder.id}
-              label={folderLabel(folder)}
+              label={folder.name ?? t("tree.noFolder")}
               available={folder.available}
               expanded={!folded.has(folder.id)}
               onExpandedChange={(expanded) => {
                 toggle(folder.id, expanded);
               }}
             >
-              {(parent) => (
-                <FolderTree
-                  {...props}
-                  folderLibrary={folderLibrary}
-                  folder={folder}
-                  parent={parent}
-                />
-              )}
+              {(parent) => <FolderTree {...props} roots={roots} folder={folder} parent={parent} />}
             </FolderRoot>
           ))}
         </ul>
@@ -657,7 +673,7 @@ function SidebarTags(props: SidebarTagsProps) {
 /** One folder's tags and notes, under its root. */
 function FolderTree({
   store,
-  folderLibrary,
+  roots,
   folder,
   parent,
   library,
@@ -667,8 +683,8 @@ function FolderTree({
   tagNames,
   headings,
 }: SidebarTagsProps & {
-  folderLibrary: LibraryControls;
-  folder: LibraryFolder;
+  roots: FolderRoots;
+  folder: RootFolder;
   parent: RefObject<HTMLElement | null>;
 }) {
   const [tree, setTree] = useState<readonly TagNode[] | null>(null);
@@ -678,12 +694,12 @@ function FolderTree({
     [store, library, headings],
   );
   const notes = useMemo(
-    () => untagged.filter((note) => folderLibrary.folderOf(note.id) === folder.id),
-    [untagged, folderLibrary, folder.id],
+    () => untagged.filter((note) => (roots.folderOf(note.id) ?? NO_FOLDER) === folder.id),
+    [untagged, roots, folder.id],
   );
   useEffect(() => {
     let current = true;
-    folderLibrary
+    roots
       .tags(folder.id)
       .then((counts) => tagTree(counts, { capitalize: tagNames === "capitalized" }))
       .then(
@@ -695,7 +711,7 @@ function FolderTree({
     return () => {
       current = false;
     };
-  }, [folderLibrary, folder.id, library, tagNames]);
+  }, [roots, folder.id, library, tagNames]);
 
   if (tree === null) return null;
   return (

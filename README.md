@@ -167,9 +167,14 @@ it. Removing a folder only disconnects Konspecter from it: its files and folders
 they are, and its conspects stay on your other devices. Any folder can be removed, the
 default one too, and added again later.
 
-Sync covers every folder. A new conspect goes into the folder of the conspect you have open,
-or Konspecter asks each time (**Settings → New conspects**). Conspects that arrive from your
-other devices and are new to this one go into the first folder in the list.
+Sync covers every folder, and your folders look the same on every device. A new conspect goes
+into the folder of the conspect you have open, or Konspecter asks each time (**Settings → New
+conspects**). A conspect from another computer goes into your folder of the same name (its
+alias, or its own name); if this computer has none, Konspecter makes one in your home folder,
+`Konspecter Work` for a folder named Work, and connects it. Give a folder another alias and its
+conspects move to a folder of that name on your other computers too. In the browser and on
+your phone, the sidebar shows the same folders as roots, sorted by name, with conspects from
+before folders synced under **Not in a folder** until they are next edited on a computer.
 
 Make the desktop window narrow and the sidebar steps aside; make it wide again and the sidebar
 comes back. If you hid the sidebar yourself, it stays hidden at any width.

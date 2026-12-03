@@ -10,12 +10,20 @@ import (
 	"konspecter/server/internal/notes"
 )
 
-const noteColumns = `id, content, revision, created_at, updated_at, deleted_at`
+const noteColumns = `id, content, coalesce(folder, ''), revision, created_at, updated_at, deleted_at`
 
 func scanNote(row pgx.Row) (notes.Note, error) {
 	var n notes.Note
-	err := row.Scan(&n.ID, &n.Content, &n.Revision, &n.CreatedAt, &n.UpdatedAt, &n.DeletedAt)
+	err := row.Scan(&n.ID, &n.Content, &n.Folder, &n.Revision, &n.CreatedAt, &n.UpdatedAt, &n.DeletedAt)
 	return n, err
+}
+
+// nullable is s, or SQL NULL when it is empty.
+func nullable(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 // ListNotes returns the user's notes that are not deleted, newest first.
@@ -64,13 +72,14 @@ func (db *DB) currentNote(ctx context.Context, q querier, userID, id string) (no
 	return n, nil
 }
 
-// CreateNote stores a new note at revision 1, encrypted with the key keyID.
+// CreateNote stores a new note at revision 1, encrypted with the key keyID,
+// filed in folder (an envelope too; empty for none).
 // If the id is taken, by a live or a deleted note, it returns a
 // *notes.ConflictError with that note; if keyID is not the account's
 // current key, notes.ErrEncryptionRequired or notes.ErrKeyMismatch; if the
 // note does not fit the account's quota (defaultQuota unless the account has
 // its own), notes.ErrQuotaExceeded.
-func (db *DB) CreateNote(ctx context.Context, userID, id, content, keyID string, defaultQuota int64) (notes.Note, error) {
+func (db *DB) CreateNote(ctx context.Context, userID, id, content, keyID string, defaultQuota int64, folder string) (notes.Note, error) {
 	var result notes.Note
 	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		seq, err := nextChange(ctx, tx, userID)
@@ -84,9 +93,9 @@ func (db *DB) CreateNote(ctx context.Context, userID, id, content, keyID string,
 			return err
 		}
 		n, err := scanNote(tx.QueryRow(ctx, `
-			INSERT INTO notes (user_id, id, content, key_id, revision, change_seq) VALUES ($1, $2, $3, $5, 1, $4)
+			INSERT INTO notes (user_id, id, content, key_id, revision, change_seq, folder) VALUES ($1, $2, $3, $5, 1, $4, $6)
 			ON CONFLICT DO NOTHING
-			RETURNING `+noteColumns, userID, id, content, seq, keyID))
+			RETURNING `+noteColumns, userID, id, content, seq, keyID, nullable(folder)))
 		if errors.Is(err, pgx.ErrNoRows) {
 			current, err := db.currentNote(ctx, tx, userID, id)
 			if err != nil {
@@ -196,8 +205,10 @@ func recordChange(ctx context.Context, tx pgx.Tx, userID string, seq int64, n no
 // UpdateNote replaces the content if the note is still at baseRevision. A
 // deleted note at baseRevision is restored: edits beat deletions. Otherwise it
 // returns a *notes.ConflictError with the current version. keyID and the
-// quota are checked as for CreateNote.
-func (db *DB) UpdateNote(ctx context.Context, userID, id, content, keyID string, baseRevision, defaultQuota int64) (notes.Note, error) {
+// quota are checked as for CreateNote. A nil folder keeps the note's folder
+// (an app that does not send one), unless the note was under another key:
+// then no device could read it any more, and it is dropped.
+func (db *DB) UpdateNote(ctx context.Context, userID, id, content, keyID string, baseRevision, defaultQuota int64, folder *string) (notes.Note, error) {
 	check := func(tx pgx.Tx) error {
 		if err := checkKey(ctx, tx, userID, keyID); err != nil {
 			return err
@@ -205,16 +216,17 @@ func (db *DB) UpdateNote(ctx context.Context, userID, id, content, keyID string,
 		return checkQuota(ctx, tx, userID, id, int64(len(content)), defaultQuota)
 	}
 	return db.change(ctx, userID, id, baseRevision, "update", check, `
-		UPDATE notes SET content = $5, key_id = $6, revision = revision + 1, updated_at = now(), deleted_at = NULL, change_seq = $4
+		UPDATE notes SET content = $5, key_id = $6, revision = revision + 1, updated_at = now(), deleted_at = NULL, change_seq = $4,
+			folder = CASE WHEN $7::text IS NOT NULL THEN $7 WHEN key_id = $6 THEN folder END
 		WHERE user_id = $1 AND id = $2 AND revision = $3
-		RETURNING `+noteColumns, content, keyID)
+		RETURNING `+noteColumns, content, keyID, folder)
 }
 
 // DeleteNote marks the note deleted if it is still at baseRevision, and
-// clears its content: that frees its space.
+// clears its content and folder: that frees its space.
 func (db *DB) DeleteNote(ctx context.Context, userID, id string, baseRevision int64) (notes.Note, error) {
 	return db.change(ctx, userID, id, baseRevision, "delete", nil, `
-		UPDATE notes SET content = '', revision = revision + 1, updated_at = now(), deleted_at = now(), change_seq = $4
+		UPDATE notes SET content = '', folder = NULL, revision = revision + 1, updated_at = now(), deleted_at = now(), change_seq = $4
 		WHERE user_id = $1 AND id = $2 AND revision = $3 AND deleted_at IS NULL
 		RETURNING `+noteColumns)
 }
@@ -268,7 +280,7 @@ func (db *DB) Changes(ctx context.Context, userID string, cursor int64, limit in
 	next := cursor
 	for rows.Next() {
 		var n notes.Note
-		if err := rows.Scan(&n.ID, &n.Content, &n.Revision, &n.CreatedAt, &n.UpdatedAt, &n.DeletedAt, &next); err != nil {
+		if err := rows.Scan(&n.ID, &n.Content, &n.Folder, &n.Revision, &n.CreatedAt, &n.UpdatedAt, &n.DeletedAt, &next); err != nil {
 			return nil, 0, fmt.Errorf("list changes: %w", err)
 		}
 		changed = append(changed, n)

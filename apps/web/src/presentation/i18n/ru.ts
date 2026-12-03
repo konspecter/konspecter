@@ -46,6 +46,7 @@ export const ru: Dictionary = {
   "newNote.noFolder": "Сначала добавьте папку: Konspecter хранит каждый конспект файлом в ней.",
   "tree.expand": "Развернуть #{tag}",
   "tree.collapse": "Свернуть #{tag}",
+  "tree.noFolder": "Вне папок",
   "tree.expandFolder": "Развернуть {folder}",
   "tree.collapseFolder": "Свернуть {folder}",
   "tree.expandHeadings": "Показать заголовки «{title}»",

@@ -26,7 +26,9 @@ The interface speaks English and Russian ([i18n](i18n.md)). The account site sha
   without a header (a navigation landmark named Tags; tags as folders, notes as documents inside them and untagged ones at the
   root; a tag's name opens `/?q=#tag`, see [tags](tags.md); a note with headings holds its
   outline, see [Headings in the tree](#headings-in-the-tree)). With several desktop folders
-  ([ADR-030](decisions/ADR-030-multiple-library-folders.md)), each is a root of the tree
+  ([ADR-030](decisions/ADR-030-multiple-library-folders.md)), or several synced folder names on
+  the web and mobile ([ADR-031](decisions/ADR-031-synced-folders.md), `FolderRoots`, sorted by
+  name, the notes in none last), each is a root of the tree
   (`FolderRoot`): its alias or name, folding on a click or ←/→, holding that folder's tags
   and untagged notes; its context menu (`FolderActions.tsx`) has every operation on the
   folder: a new note in it, show it in Finder, Explorer or Files, its alias, its ignore

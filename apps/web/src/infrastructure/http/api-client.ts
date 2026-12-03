@@ -152,18 +152,55 @@ export class ApiClient {
     return encryptNote(key, keyId, noteId, markdown);
   }
 
+  /**
+   * A note's text and, when it is filed in one, its folder's name, as the
+   * request sends them. The folder is sealed for `<note id>/folder`, so it
+   * cannot pass for the note's text (nor another note's folder). A server
+   * from before synced folders refuses the field: then none is sent.
+   */
+  async #body(noteId: string, markdown: string, folder: string | undefined) {
+    const content = await this.#encrypt(noteId, markdown);
+    if (folder === undefined || folder === "" || this.#noFolders) return { content };
+    return { content, folder: await this.#encrypt(folderAad(noteId), folder) };
+  }
+
+  /** Set once the server refused a folder: it is an older one. */
+  #noFolders = false;
+
+  /** Sends a note's write; again without its folder when the server knows none. */
+  async #write(
+    method: string,
+    path: string,
+    body: { content: string; folder?: string } & Record<string, unknown>,
+  ): Promise<unknown> {
+    try {
+      return await this.#request(method, path, body);
+    } catch (error) {
+      if (!("folder" in body) || !(error instanceof ApiError) || error.code !== "invalid_json")
+        throw error;
+      this.#noFolders = true;
+      const { folder: _folder, ...withoutFolder } = body;
+      return this.#request(method, path, withoutFolder);
+    }
+  }
+
   /** A note from the wire, decrypted. A deleted note's text is not needed (and not read). */
   async #remote(value: unknown): Promise<RemoteNote> {
     const wire = asRecord(value);
-    const { id, content, deleted_at: deletedAt } = wire;
+    const { id, content, folder: sealedFolder, deleted_at: deletedAt } = wire;
     const deleted = deletedAt !== undefined && deletedAt !== null;
     if (typeof id !== "string" || typeof content !== "string") throw invalid("note");
     let markdown = "";
+    let folder: string | null = null;
     if (!deleted) {
       const { key, keyId } = this.#requireCipher();
       markdown = await decryptNote(key, keyId, id, content);
+      if (typeof sealedFolder === "string" && sealedFolder !== "") {
+        // A folder that cannot be read is no folder: the note still syncs.
+        folder = await decryptNote(key, keyId, folderAad(id), sealedFolder).catch(() => null);
+      }
     }
-    return parseRemoteNote({ id, markdown, revision: wire.revision, deleted });
+    return parseRemoteNote({ id, markdown, folder, revision: wire.revision, deleted });
   }
 
   /** Signs this device out: its token stops working and it leaves the account's device list. */
@@ -206,15 +243,22 @@ export class ApiClient {
     }
   }
 
-  async createNote(id: string, markdown: string): Promise<RemoteNote> {
-    const content = await this.#encrypt(id, markdown);
-    return this.#remote(await this.#request("POST", "api/notes", { id, content }));
+  /** Creates a note, filed in `folder` (its name) when one is given. */
+  async createNote(id: string, markdown: string, folder?: string): Promise<RemoteNote> {
+    const body = await this.#body(id, markdown, folder);
+    return this.#remote(await this.#write("POST", "api/notes", { id, ...body }));
   }
 
-  async updateNote(id: string, markdown: string, baseRevision: number): Promise<RemoteNote> {
+  /** Updates a note; without a `folder` the server keeps the one it has. */
+  async updateNote(
+    id: string,
+    markdown: string,
+    baseRevision: number,
+    folder?: string,
+  ): Promise<RemoteNote> {
     const path = `api/notes/${encodeURIComponent(id)}`;
-    const content = await this.#encrypt(id, markdown);
-    return this.#remote(await this.#request("PUT", path, { content, base_revision: baseRevision }));
+    const body = await this.#body(id, markdown, folder);
+    return this.#remote(await this.#write("PUT", path, { ...body, base_revision: baseRevision }));
   }
 
   async deleteNote(id: string, baseRevision: number): Promise<void> {
@@ -275,6 +319,11 @@ export class ApiClient {
       throw error;
     }
   }
+}
+
+/** What a note's folder name is sealed for: never a note id (they hold no "/"). */
+function folderAad(noteId: string): string {
+  return `${noteId}/folder`;
 }
 
 function parseKey(value: unknown): KeyRecord {

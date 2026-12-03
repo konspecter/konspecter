@@ -21,6 +21,7 @@ import {
 import { SearchIndex, type SearchHit } from "../search/search-index";
 import {
   allTags,
+  countTags,
   ensureTagIndex,
   noteIdsWithTag,
   rebuildTagIndex,
@@ -115,22 +116,27 @@ export class NoteStore implements NoteRepository {
     return record === undefined ? undefined : parseNote(record);
   }
 
-  async create(markdown: string, now: Date): Promise<Note> {
-    const note = createNote(markdown, now);
-    await this.put(note);
-    return note;
+  /** A new note, filed in `folder` (a synced folder's name, ADR-031) when one is given. */
+  async create(markdown: string, now: Date, { folder }: { folder?: string } = {}): Promise<Note> {
+    const created = createNote(markdown, now);
+    return this.put(folder ? { ...created, folder } : created);
   }
 
   /**
    * Creates or replaces the note (a local edit): updates its index entry and
-   * queues it for sync, all in one transaction.
+   * queues it for sync, all in one transaction. A note without a folder keeps
+   * the one it is filed in.
    */
-  async put(note: Note): Promise<Note> {
+  async put(edited: Note): Promise<Note> {
     const tx = this.#db.transaction(["notes", "tags", "sync"], "readwrite");
     const sync = tx.objectStore("sync");
-    const entry = await readEntry(sync.get(note.id));
+    const entry = await readEntry(sync.get(edited.id));
+    const note = withFolder(
+      edited,
+      edited.folder ?? (await folderIn(tx.objectStore("notes"), edited.id)),
+    );
     await Promise.all([
-      tx.objectStore("notes").put({ id: note.id, markdown: note.markdown }, note.id),
+      tx.objectStore("notes").put(record(note), note.id),
       tx.objectStore("tags").put(tagEntry(note)),
       sync.put(
         {
@@ -202,7 +208,10 @@ export class NoteStore implements NoteRepository {
    * Records a successful push. If the note was edited again while the push
    * was in flight, it stays queued, now based on the new revision.
    */
-  async markPushed(noteId: string, result: { revision: number; markdown: string } | "deleted") {
+  async markPushed(
+    noteId: string,
+    result: { revision: number; markdown: string; folder?: string } | "deleted",
+  ) {
     const tx = this.#db.transaction(["notes", "sync"], "readwrite");
     const sync = tx.objectStore("sync");
     if (result === "deleted") {
@@ -270,9 +279,12 @@ export class NoteStore implements NoteRepository {
       ]);
       (await this.#search)?.remove(remote.id);
     } else {
-      const note: Note = { id: remote.id, markdown: remote.markdown };
+      const note = withFolder(
+        { id: remote.id, markdown: remote.markdown },
+        remote.folder ?? (await folderIn(tx.objectStore("notes"), remote.id)),
+      );
       await Promise.all([
-        tx.objectStore("notes").put(note, note.id),
+        tx.objectStore("notes").put(record(note), note.id),
         tx.objectStore("tags").put(tagEntry(note)),
         sync.put(
           {
@@ -328,9 +340,12 @@ export class NoteStore implements NoteRepository {
         tx.done,
       ]);
     } else {
-      const note: Note = { id: noteId, markdown: remote.markdown };
+      const note = withFolder(
+        { id: noteId, markdown: remote.markdown },
+        remote.folder ?? (await folderIn(notes, noteId)),
+      );
       await Promise.all([
-        notes.put(note, noteId),
+        notes.put(record(note), noteId),
         tags.put(tagEntry(note)),
         sync.put(
           {
@@ -477,6 +492,29 @@ export class NoteStore implements NoteRepository {
     return allTags(this.#db);
   }
 
+  /**
+   * The tags of the notes filed in `folder` (a synced folder's name), or of
+   * those in none (null): one root of the tree (ADR-031).
+   */
+  async folderTags(folder: string | null): Promise<TagCount[]> {
+    const tx = this.#db.transaction(["notes", "tags"]);
+    const [records, entries] = await Promise.all([
+      tx.objectStore("notes").getAll(),
+      tx.objectStore("tags").getAll(),
+    ]);
+    const inFolder = new Set(
+      records.flatMap((value) => {
+        try {
+          const note = parseNote(value);
+          return (note.folder ?? null) === folder ? [note.id] : [];
+        } catch {
+          return [];
+        }
+      }),
+    );
+    return countTags(entries.filter((entry) => inFolder.has(entry.noteId)));
+  }
+
   /** Notes tagged with `tag`. */
   async notesWithTag(tag: Tag): Promise<Note[]> {
     const ids = await noteIdsWithTag(this.#db, tag);
@@ -541,6 +579,28 @@ export class NoteStore implements NoteRepository {
     this.#db.close();
     await deleteDB(name);
   }
+}
+
+/** A note as it is stored: its id, its text and, when it has one, its folder. */
+function record(note: Note): { id: string; markdown: string; folder?: string } {
+  return note.folder
+    ? { id: note.id, markdown: note.markdown, folder: note.folder }
+    : { id: note.id, markdown: note.markdown };
+}
+
+function withFolder(note: Note, folder: string | undefined): Note {
+  return folder ? { ...note, folder } : { id: note.id, markdown: note.markdown };
+}
+
+/** The folder a stored note is filed in, if it is stored and filed. */
+async function folderIn(
+  notes: { get(key: string): Promise<unknown> },
+  id: string,
+): Promise<string | undefined> {
+  const stored = await notes.get(id);
+  if (typeof stored !== "object" || stored === null) return undefined;
+  const { folder } = stored as Record<string, unknown>;
+  return typeof folder === "string" && folder !== "" ? folder : undefined;
 }
 
 export async function openNoteStore(name: string = DEFAULT_DATABASE_NAME): Promise<NoteStore> {

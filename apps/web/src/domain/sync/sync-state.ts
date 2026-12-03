@@ -2,6 +2,8 @@
 export type RemoteNote = {
   readonly id: string;
   readonly markdown: string;
+  /** The name of the library folder it is filed in; absent when the server knows none. */
+  readonly folder?: string;
   readonly revision: number;
   readonly deleted: boolean;
 };
@@ -40,6 +42,7 @@ export function parseRemoteNote(value: unknown): RemoteNote {
   const {
     id,
     markdown,
+    folder,
     revision,
     deleted_at: deletedAt,
     deleted,
@@ -52,7 +55,13 @@ export function parseRemoteNote(value: unknown): RemoteNote {
   }
   const isDeleted =
     typeof deleted === "boolean" ? deleted : deletedAt !== undefined && deletedAt !== null;
-  return { id, markdown, revision, deleted: isDeleted };
+  return {
+    id,
+    markdown,
+    ...(typeof folder === "string" && folder !== "" ? { folder } : {}),
+    revision,
+    deleted: isDeleted,
+  };
 }
 
 export function parseSyncEntry(value: unknown): SyncEntry {

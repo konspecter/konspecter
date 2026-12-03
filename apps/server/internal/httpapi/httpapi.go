@@ -26,8 +26,8 @@ import (
 type NoteRepository interface {
 	ListNotes(ctx context.Context, userID string) ([]notes.Note, error)
 	GetNote(ctx context.Context, userID, id string) (notes.Note, error)
-	CreateNote(ctx context.Context, userID, id, content, keyID string, defaultQuota int64) (notes.Note, error)
-	UpdateNote(ctx context.Context, userID, id, content, keyID string, baseRevision, defaultQuota int64) (notes.Note, error)
+	CreateNote(ctx context.Context, userID, id, content, keyID string, defaultQuota int64, folder string) (notes.Note, error)
+	UpdateNote(ctx context.Context, userID, id, content, keyID string, baseRevision, defaultQuota int64, folder *string) (notes.Note, error)
 	DeleteNote(ctx context.Context, userID, id string, baseRevision int64) (notes.Note, error)
 	Changes(ctx context.Context, userID string, cursor int64, limit int) ([]notes.Note, int64, error)
 	Storage(ctx context.Context, userID string, defaultQuota int64) (notes.Storage, error)
@@ -347,7 +347,9 @@ func nullable(s string) *string {
 type noteJSON struct {
 	ID string `json:"id"`
 	// Content is the encrypted envelope.
-	Content   string     `json:"content"`
+	Content string `json:"content"`
+	// Folder is the encrypted name of the note's library folder, if any.
+	Folder    string     `json:"folder,omitempty"`
 	Revision  int64      `json:"revision"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
@@ -356,7 +358,7 @@ type noteJSON struct {
 
 func toJSON(n notes.Note) noteJSON {
 	return noteJSON{
-		ID: n.ID, Content: n.Content, Revision: n.Revision,
+		ID: n.ID, Content: n.Content, Folder: n.Folder, Revision: n.Revision,
 		CreatedAt: n.CreatedAt.UTC(), UpdatedAt: n.UpdatedAt.UTC(), DeletedAt: utc(n.DeletedAt),
 	}
 }
@@ -416,6 +418,7 @@ func (a *api) createNote(w http.ResponseWriter, r *http.Request, user auth.User)
 	var body struct {
 		ID      string  `json:"id"`
 		Content *string `json:"content"`
+		Folder  *string `json:"folder"`
 	}
 	if !a.decode(w, r, &body) {
 		return
@@ -425,10 +428,10 @@ func (a *api) createNote(w http.ResponseWriter, r *http.Request, user auth.User)
 		return
 	}
 	keyID, ok := validNote(w, body.ID, *body.Content)
-	if !ok {
+	if !ok || !validFolder(w, body.Folder, keyID) {
 		return
 	}
-	n, err := a.notes.CreateNote(r.Context(), user.ID, body.ID, *body.Content, keyID, a.quota)
+	n, err := a.notes.CreateNote(r.Context(), user.ID, body.ID, *body.Content, keyID, a.quota, deref(body.Folder))
 	if err != nil {
 		a.noteError(w, r, err)
 		return
@@ -443,6 +446,7 @@ func (a *api) updateNote(w http.ResponseWriter, r *http.Request, user auth.User)
 	var body struct {
 		Content      *string `json:"content"`
 		BaseRevision *int64  `json:"base_revision"`
+		Folder       *string `json:"folder"`
 	}
 	if !a.decode(w, r, &body) {
 		return
@@ -452,10 +456,10 @@ func (a *api) updateNote(w http.ResponseWriter, r *http.Request, user auth.User)
 		return
 	}
 	keyID, ok := validNote(w, id, *body.Content)
-	if !ok {
+	if !ok || !validFolder(w, body.Folder, keyID) {
 		return
 	}
-	n, err := a.notes.UpdateNote(r.Context(), user.ID, id, *body.Content, keyID, *body.BaseRevision, a.quota)
+	n, err := a.notes.UpdateNote(r.Context(), user.ID, id, *body.Content, keyID, *body.BaseRevision, a.quota, body.Folder)
 	if err != nil {
 		a.noteError(w, r, err)
 		return
@@ -492,6 +496,26 @@ func validNote(w http.ResponseWriter, id, content string) (string, bool) {
 		return "", false
 	}
 	return keyID, true
+}
+
+// validFolder checks a note's folder, when one is sent: an envelope under
+// the note's key. An empty one is no folder.
+func validFolder(w http.ResponseWriter, folder *string, keyID string) bool {
+	if folder == nil || *folder == "" {
+		return true
+	}
+	if err := notes.ParseFolder(*folder, keyID); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_folder", err.Error())
+		return false
+	}
+	return true
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // decode reads a JSON request body strictly: JSON content type, size limit,

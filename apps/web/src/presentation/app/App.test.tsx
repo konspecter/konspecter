@@ -8,6 +8,7 @@ import { DEFAULT_SETTINGS, type Settings } from "../../domain/settings/settings"
 import { DEFAULT_IGNORE } from "../../domain/note/ignore";
 import { createNote, type Note } from "../../domain/note/note";
 import { openNoteStore, type NoteStore } from "../../infrastructure/storage/note-store";
+import { NoteRoots } from "../../infrastructure/storage/note-roots";
 import { setSourceValue, sourceValue, sourceView } from "../editors/test-helpers";
 import { FakeFolder } from "../../infrastructure/folder/fake-folder";
 import { FolderLibrary } from "../../infrastructure/folder/folder-library";
@@ -20,6 +21,7 @@ import { applyLanguage } from "../i18n/setup";
 import { App } from "./App";
 import type { CheckForRelease } from "./updates";
 import type { LibraryControls } from "./library";
+import type { FolderRoots } from "../../application/notes/folder-roots";
 
 let databaseCount = 0;
 async function newStore() {
@@ -95,12 +97,19 @@ async function desktopLibrary(folders: readonly TestFolder[]) {
       save: (text) => library.setIgnore(folder, text),
     }),
   };
+  const roots: FolderRoots = {
+    subscribe: (listener) => library.subscribeFolders(listener),
+    getSnapshot: () => library.roots(),
+    folderOf: (noteId) => library.folderOf(noteId),
+    tags: (folder) => library.folderTags(folder),
+  };
   const show = (path = "/", settings?: Settings) =>
     render(
       <MemoryRouter initialEntries={[path]}>
         <App
           store={library}
           library={controls}
+          roots={roots}
           {...(settings ? { initialSettings: settings } : {})}
         />
       </MemoryRouter>,
@@ -2933,6 +2942,43 @@ describe("file mode", () => {
     ).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Add folder…" }));
     expect(add).toHaveBeenCalled();
+  });
+});
+
+describe("synced folders on the web", () => {
+  it("shows the folders the conspects are filed in as roots, and files a new one there", async () => {
+    const store = await newStore();
+    await store.create("---\ntags: [lang]\n---\n# Go", new Date(), { folder: "Work" });
+    await store.create("# Java", new Date(), { folder: "Konspecter" });
+    await store.create("# Loose", new Date());
+    const roots = await NoteRoots.open(store);
+    render(
+      <MemoryRouter>
+        <App store={store} roots={roots} />
+      </MemoryRouter>,
+    );
+
+    const tree = () => within(sidebar()).getByRole("navigation", { name: "Tags" });
+    await within(tree()).findByRole("button", { name: "Work" });
+    expect(
+      within(tree())
+        .getAllByRole("button", { expanded: true })
+        .filter((button) => button.classList.contains("tree-root"))
+        .map((button) => button.textContent),
+    ).toEqual(["Konspecter", "Work", "Not in a folder"]);
+    const work = within(tree()).getByRole("button", { name: "Work" }).closest("li");
+    expect(await within(work ?? tree()).findByRole("link", { name: "Lang" })).toBeInTheDocument();
+
+    await userEvent.pointer({
+      keys: "[MouseRight]",
+      target: within(tree()).getByRole("button", { name: "Work" }),
+    });
+    await userEvent.click(screen.getByRole("menuitem", { name: "New conspect here" }));
+    await userEvent.type(await textEditor(), "Standup");
+    await waitFor(async () => {
+      const notes = await store.list();
+      expect(notes.find((note) => note.markdown.includes("Standup"))?.folder).toBe("Work");
+    });
   });
 });
 

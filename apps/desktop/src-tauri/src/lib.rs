@@ -72,9 +72,10 @@ fn io_error(error: impl std::fmt::Display) -> CommandError {
     }
 }
 
-/// The connected folders. Only the native folder picker adds one, so the web
-/// app can never point file access at an arbitrary location: it names a
-/// folder by its id and a file by its path inside it.
+/// The connected folders. Only the native folder picker adds one, or sync a
+/// folder of another device's in the home folder (`folder_create_synced`),
+/// so the web app can never point file access at an arbitrary location: it
+/// names a folder by its id and a file by its path inside it.
 #[derive(Default)]
 struct LibraryState(Mutex<Library>);
 
@@ -245,6 +246,21 @@ async fn folder_add(
     let info = state.change(|library| library.add(folder.clone(), now_ms()))?;
     watch(&app, &info.id, &folder);
     Ok(Some(info))
+}
+
+/// Makes and connects a folder for a synced folder's name that no connected
+/// folder has: another device's folder (`Konspecter <name>` in the home
+/// folder, see `library::synced_folder_path`), watched at once.
+#[tauri::command]
+fn folder_create_synced(
+    app: AppHandle,
+    state: State<'_, LibraryState>,
+    name: String,
+) -> Result<FolderInfo, CommandError> {
+    let home = app.path().home_dir().map_err(io_error)?;
+    let (info, folder) = state.change(|library| library.add_synced(&home, &name, now_ms()))?;
+    watch(&app, &info.id, &folder);
+    Ok(info)
 }
 
 /// Disconnects a folder. Its files stay where they are.
@@ -538,6 +554,7 @@ pub fn run() {
             app_info,
             folders_list,
             folder_add,
+            folder_create_synced,
             folder_remove,
             folder_set_alias,
             folder_reveal_root,

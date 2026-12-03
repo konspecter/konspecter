@@ -829,9 +829,13 @@ export class SyncEngine {
       if (!note) return false; // Deleted meanwhile; its deletion is queued.
       const remote =
         baseRevision === null
-          ? await client.createNote(noteId, note.markdown)
-          : await client.updateNote(noteId, note.markdown, baseRevision);
-      await this.#store.markPushed(noteId, { revision: remote.revision, markdown: note.markdown });
+          ? await client.createNote(noteId, note.markdown, note.folder)
+          : await client.updateNote(noteId, note.markdown, baseRevision, note.folder);
+      await this.#store.markPushed(noteId, {
+        revision: remote.revision,
+        markdown: note.markdown,
+        ...(note.folder === undefined ? {} : { folder: note.folder }),
+      });
     } catch (error) {
       if (
         error instanceof ApiError &&

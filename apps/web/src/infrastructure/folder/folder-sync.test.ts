@@ -38,6 +38,8 @@ type Desktop = {
   db: NoteStore;
   sync: FolderSync;
   engine: SyncEngine;
+  /** The folders made for other devices' folders, by name (ADR-031). */
+  made: Map<string, FakeFolder>;
 };
 
 type Connected = {
@@ -60,12 +62,15 @@ async function desktop(
     id = "home",
     path = HOME,
     more = [],
+    home = "/Users/ada",
   }: {
     folder?: FakeFolder;
     db?: NoteStore;
     id?: string;
     path?: string;
     more?: readonly Connected[];
+    /** Where folders for other devices' folders are made. */
+    home?: string;
   } = {},
 ): Promise<Desktop> {
   const database = db ?? (await openNoteStore(uniqueName()));
@@ -78,12 +83,33 @@ async function desktop(
         : null,
     };
   });
-  const library = new FolderLibrary(connected, { setAlias: () => Promise.resolve() });
+  const made = new Map<string, FakeFolder>();
+  const library = new FolderLibrary(connected, {
+    setAlias: () => Promise.resolve(),
+    create: (name) => {
+      const files = new FakeFolder();
+      made.set(name, files);
+      const madeId = `made-${name}`;
+      return Promise.resolve({
+        folder: {
+          id: madeId,
+          path: `${home}/Konspecter ${name}`,
+          alias: name,
+          addedMs: 0,
+          available: true,
+        },
+        store: new FolderStore(files, database, {
+          graceMs: 5,
+          readingPrefix: `file:${madeId}/`,
+        }),
+      });
+    },
+  });
   await library.watch();
   const sync = await FolderSync.open(library, database);
   const files = connected[0]?.store;
   if (!files) throw new Error("no folder");
-  return { folder, files, library, db: database, sync, engine: engineFor(sync, server) };
+  return { folder, files, library, db: database, sync, engine: engineFor(sync, server), made };
 }
 
 /** The web or mobile app: the app library. */
@@ -548,6 +574,141 @@ describe("FolderSync", () => {
     expect(work.files.get("go.md")?.text).toContain("Edited elsewhere");
     expect([...d.folder.files.keys()]).toEqual(["java.md"]);
     again.engine.stop();
+  });
+
+  it("files every note in the same folder on every device", async () => {
+    const server = new FakeServer();
+    const work = new FakeFolder();
+    work.edit("go.md", "# Go");
+    const a = await desktop(server, {
+      more: [{ id: "work", path: "/Users/ada/Work", folder: work }],
+    });
+    a.folder.edit("java.md", "# Java");
+    await a.files.refresh();
+    await connected(a.engine);
+    expect(
+      liveNotes(server)
+        .map((note) => [note.markdown, note.folderName])
+        .sort(),
+    ).toEqual([
+      ["# Go", "Work"],
+      ["# Java", "Konspecter"],
+    ]);
+
+    // Another computer, with its own Konspecter folder only: Work is made there.
+    const b = await desktop(server, {
+      id: "bob",
+      path: "/Users/bob/Konspecter",
+      home: "/Users/bob",
+    });
+    await connected(b.engine);
+    expect([...b.folder.files.keys()]).toEqual(["java.md"]);
+    expect([...(b.made.get("Work")?.files.keys() ?? [])]).toEqual(["go.md"]);
+    expect(b.library.roots().map((root) => root.name)).toEqual(["Konspecter", "Work"]);
+    expect(await b.db.loadMeta("folderSync")).toEqual({
+      folders: ["bob", "made-Work"],
+      adopting: false,
+    });
+
+    // A note made there in Work is filed in Work here too.
+    await b.library.create("# Rust", date, { folder: "made-Work" });
+    await b.engine.syncNow();
+    await a.engine.syncNow();
+    expect([...work.files.keys()].sort()).toEqual(["go.md", "rust.md"]);
+    a.engine.stop();
+    b.engine.stop();
+  });
+
+  it("moves a note into the folder another device moved it to", async () => {
+    const server = new FakeServer();
+    const d = await desktop(server);
+    d.folder.edit("java.md", "# Java");
+    await d.files.refresh();
+    await connected(d.engine);
+    const [java] = liveNotes(server);
+
+    await server.write(java?.id ?? "", "# Java", "Work");
+    await d.engine.syncNow();
+
+    expect(d.folder.files.has("java.md")).toBe(false);
+    expect(d.made.get("Work")?.files.get("java.md")?.text).toBe("# Java");
+    expect(d.engine.getStatus()).toMatchObject({ state: "idle", pending: 0 });
+    d.engine.stop();
+  });
+
+  it("names a folder's new alias to the other devices", async () => {
+    const server = new FakeServer();
+    const work = new FakeFolder();
+    work.edit("go.md", "# Go");
+    const d = await desktop(server, {
+      more: [{ id: "work", path: "/Users/ada/Work", folder: work }],
+    });
+    await connected(d.engine);
+
+    const changes = vi.fn();
+    d.sync.onChange(changes);
+    await d.library.setAlias("work", "Job");
+    // Sync hears of it, as of an edit.
+    await vi.waitFor(() => {
+      expect(changes).toHaveBeenCalledWith(expect.objectContaining({ source: "local" }));
+    });
+    await d.engine.syncNow();
+    expect(liveNotes(server)[0]?.folderName).toBe("Job");
+    expect(work.files.has("go.md")).toBe(true);
+    expect(d.engine.getStatus()).toMatchObject({ state: "idle", pending: 0 });
+    d.engine.stop();
+  });
+
+  it("names the folders of notes from before outside the first folder only", async () => {
+    const server = new FakeServer();
+    const work = new FakeFolder();
+    work.edit("go.md", "# Go");
+    const more = [{ id: "work", path: "/Users/ada/Work", folder: work }];
+    const d = await desktop(server, { more });
+    d.folder.edit("java.md", "# Java");
+    await d.files.refresh();
+    await connected(d.engine);
+    d.engine.stop();
+    // As before folders synced: no folder on the server, none in the links.
+    for (const note of server.notes.values())
+      Object.assign(note, { folderName: null, folderContent: null });
+    const links = (await d.db.folderLinks()) as Record<string, unknown>[];
+    await d.db.saveFolderLinks(
+      links.map(({ folder: _folder, ...link }) => link as { noteId: string }),
+    );
+
+    const again = await desktop(server, { folder: d.folder, db: d.db, more });
+    await again.engine.start();
+
+    // The first folder may hold notes this device received from others before:
+    // they are not claimed for it. The others are.
+    expect(
+      liveNotes(server)
+        .map((note) => [note.markdown, note.folderName])
+        .sort(),
+    ).toEqual([
+      ["# Go", "Work"],
+      ["# Java", null],
+    ]);
+    expect(again.engine.getStatus()).toMatchObject({ state: "idle", pending: 0 });
+    again.engine.stop();
+  });
+
+  it("still syncs with a server from before synced folders", async () => {
+    const server = new FakeServer();
+    server.acceptsFolders = false;
+    const work = new FakeFolder();
+    work.edit("go.md", "# Go");
+    const d = await desktop(server, {
+      more: [{ id: "work", path: "/Users/ada/Work", folder: work }],
+    });
+    await connected(d.engine);
+
+    expect(liveNotes(server).map((note) => [note.markdown, note.folderName])).toEqual([
+      ["# Go", null],
+    ]);
+    expect(d.engine.getStatus()).toMatchObject({ state: "idle", pending: 0 });
+    d.engine.stop();
   });
 
   it("wipes the connected folders only", async () => {

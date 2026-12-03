@@ -136,9 +136,14 @@ export function NotePage({
 
   let note: Note | null;
   let selection: EditorSelection | null = null;
-  // A new note's folder (desktop): the one its state names, if it is open.
+  // A new note's folder: the one its state names, on the desktop if it is
+  // open; elsewhere a synced folder's name (ADR-031).
   const where = newNoteFolder(location.state);
-  const folder = openFolders.some((f) => f.id === where.folder) ? where.folder : null;
+  const folder = library
+    ? openFolders.some((f) => f.id === where.folder)
+      ? where.folder
+      : null
+    : where.folder;
   if (id === undefined && library && openFolders.length === 0) {
     return <NoFolder library={library} />;
   }

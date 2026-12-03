@@ -23,6 +23,7 @@ import { applyLanguage } from "../i18n/setup";
 import { Activity } from "./activity";
 import { reportError } from "./errors";
 import type { FactoryReset } from "./factory-reset";
+import type { FolderRoots } from "../../application/notes/folder-roots";
 import type { LibraryControls } from "./library";
 import type { CheckForRelease, UpdateSource } from "./updates";
 
@@ -33,6 +34,8 @@ type AppProps = {
   saveSettings?: (settings: Settings) => Promise<void>;
   /** Desktop File Mode controls for Settings; absent in the browser. */
   library?: LibraryControls | undefined;
+  /** The synced folders, the tree's roots when there are several (ADR-031). */
+  roots?: FolderRoots | undefined;
   /** Service worker updates; absent in tests and development. */
   updates?: UpdateSource;
   /** Desktop: Settings → New versions; absent elsewhere. */
@@ -77,6 +80,7 @@ export function App({
   initialSettings = DEFAULT_SETTINGS,
   saveSettings: persistSettings,
   library,
+  roots,
   updates,
   checkForRelease,
   sync,
@@ -168,6 +172,7 @@ export function App({
               store={store}
               catalog={catalog}
               library={library}
+              roots={roots}
               activity={activity}
               theme={settings.theme}
               onThemeChange={setTheme}

@@ -25,6 +25,12 @@ export type Note = {
    * used for ordering when the document has no `updated` date. Not stored.
    */
   readonly modifiedAt?: string;
+  /**
+   * The name of the library folder the note is filed in, synced to every
+   * device (ADR-031): on the desktop its folder's alias or name, elsewhere
+   * kept with the note. Absent when none is known.
+   */
+  readonly folder?: string;
 };
 
 export class InvalidNoteError extends Error {
@@ -89,14 +95,14 @@ export function parseNote(value: unknown): Note {
   if (typeof value !== "object" || value === null) {
     throw new InvalidNoteError("Note record is not an object");
   }
-  const { id, markdown } = value as Record<string, unknown>;
+  const { id, markdown, folder } = value as Record<string, unknown>;
   if (typeof id !== "string" || id === "") {
     throw new InvalidNoteError("Note record has no id");
   }
   if (typeof markdown !== "string") {
     throw new InvalidNoteError(`Note ${id} has no Markdown text`);
   }
-  return { id, markdown };
+  return typeof folder === "string" && folder !== "" ? { id, markdown, folder } : { id, markdown };
 }
 
 export function readNote(note: Note): ReadNote {

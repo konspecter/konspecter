@@ -23,7 +23,10 @@ const MaxContentBytes = 7 << 20
 type Note struct {
 	ID string
 	// Content is the envelope; the server cannot read it.
-	Content   string
+	Content string
+	// Folder is the name of the library folder the note is filed in, as an
+	// envelope like Content; empty when no folder is known.
+	Folder    string
 	Revision  int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -106,6 +109,26 @@ func ParseEnvelope(content string) (keyID string, err error) {
 		return "", errors.New("the encrypted note is malformed")
 	}
 	return keyID, nil
+}
+
+// MaxFolderBytes limits a folder's envelope: a name of a few hundred
+// characters, encrypted and in base64url.
+const MaxFolderBytes = 2048
+
+// ParseFolder checks a folder's envelope like ParseEnvelope, and that it is
+// encrypted with the same key as the note's content.
+func ParseFolder(folder, contentKeyID string) error {
+	if len(folder) > MaxFolderBytes {
+		return fmt.Errorf("folder is %d bytes; the limit is %d", len(folder), MaxFolderBytes)
+	}
+	keyID, err := ParseEnvelope(folder)
+	if err != nil {
+		return fmt.Errorf("folder: %w", err)
+	}
+	if keyID != contentKeyID {
+		return errors.New("the folder is encrypted with another key than the note")
+	}
+	return nil
 }
 
 var keyIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)

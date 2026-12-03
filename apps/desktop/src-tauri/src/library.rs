@@ -7,7 +7,7 @@
 //! touched. The default `~/Konspecter` is made on the very first start only:
 //! a list left empty stays empty.
 
-use crate::folder::{Folder, same_file};
+use crate::folder::{DEFAULT_FOLDER_NAME, Folder, same_file};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
@@ -70,6 +70,8 @@ pub enum LibraryError {
     InvalidAlias,
     /// No connected folder has this id.
     Unknown,
+    /// A folder for a synced folder's name could not be made.
+    Uncreatable,
 }
 
 impl LibraryError {
@@ -79,6 +81,7 @@ impl LibraryError {
             LibraryError::Overlaps => "folder_overlaps",
             LibraryError::InvalidAlias => "invalid_alias",
             LibraryError::Unknown => "no_folder",
+            LibraryError::Uncreatable => "io",
         }
     }
 
@@ -88,6 +91,7 @@ impl LibraryError {
             LibraryError::Overlaps => "the folder is inside a connected folder, or holds one",
             LibraryError::InvalidAlias => "the alias is too long",
             LibraryError::Unknown => "no such folder is connected",
+            LibraryError::Uncreatable => "the folder could not be made",
         }
     }
 }
@@ -263,6 +267,45 @@ impl Library {
         Ok(info)
     }
 
+    /// Makes and connects a folder for a synced folder's name that no
+    /// connected folder has (another device's folder): see
+    /// `synced_folder_path`, aliased `name` unless that is its own name.
+    pub fn add_synced(
+        &mut self,
+        home: &Path,
+        name: &str,
+        now_ms: u64,
+    ) -> Result<(FolderInfo, Folder), LibraryError> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > MAX_ALIAS {
+            return Err(LibraryError::InvalidAlias);
+        }
+        let connected: Vec<PathBuf> = self
+            .folders
+            .iter()
+            .map(|c| {
+                c.folder
+                    .as_ref()
+                    .map(|f| f.root().to_path_buf())
+                    .unwrap_or_else(|| PathBuf::from(&c.saved.path))
+            })
+            .collect();
+        let path = synced_folder_path(home, name, |path| {
+            connected
+                .iter()
+                .any(|other| path == other || same_file(path, other))
+        });
+        fs::create_dir_all(&path).map_err(|_| LibraryError::Uncreatable)?;
+        let folder = Folder::open(&path).map_err(|_| LibraryError::Uncreatable)?;
+        let mut info = self.add(folder.clone(), now_ms)?;
+        let own = path.file_name().and_then(|n| n.to_str()) == Some(name);
+        if !own {
+            self.set_alias(&info.id, Some(name))?;
+            info.alias = Some(name.to_string());
+        }
+        Ok((info, folder))
+    }
+
     /// Takes a folder off the list. Its files stay where they are.
     pub fn remove(&mut self, id: &str) -> Result<(), LibraryError> {
         let index = self.index(id)?;
@@ -321,6 +364,54 @@ impl Connected {
             available: self.folder.is_some(),
         }
     }
+}
+
+/// Where a synced folder's name gets a folder of its own on this computer:
+/// `Konspecter <name>` in the home folder (`name` alone when it starts with
+/// Konspecter already), next to the default folder and as plain to see. The
+/// name is made safe for a file name: no separators or characters a system
+/// refuses, no leading or trailing dots, dashes and spaces, so it never leaves the
+/// home folder. While the path is `taken` (a connected folder), or holds
+/// anything but an empty folder, ` 2`, ` 3` … follow it.
+pub fn synced_folder_path(home: &Path, name: &str, taken: impl Fn(&Path) -> bool) -> PathBuf {
+    let safe: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || "/\\:*?\"<>|".contains(c) {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let safe = safe.trim_matches(|c: char| c == '.' || c == '-' || c.is_whitespace());
+    let base = if safe.is_empty() {
+        DEFAULT_FOLDER_NAME.to_string()
+    } else if safe
+        .to_lowercase()
+        .starts_with(&DEFAULT_FOLDER_NAME.to_lowercase())
+    {
+        safe.to_string()
+    } else {
+        format!("{DEFAULT_FOLDER_NAME} {safe}")
+    };
+    let free = |path: &Path| {
+        !taken(path)
+            && match fs::read_dir(path) {
+                Ok(mut entries) => entries.next().is_none(),
+                Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+            }
+    };
+    (1..)
+        .map(|n| {
+            if n == 1 {
+                home.join(&base)
+            } else {
+                home.join(format!("{base} {n}"))
+            }
+        })
+        .find(|path| free(path))
+        .unwrap_or_else(|| home.join(&base))
 }
 
 /// The folder path an earlier version's `folder.json` names, if any.
@@ -590,6 +681,62 @@ mod tests {
             library.set_alias("nope", Some("x")),
             Err(LibraryError::Unknown)
         );
+    }
+
+    #[test]
+    fn a_synced_folder_gets_a_plain_safe_name_in_the_home_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let free = |_: &Path| false;
+        assert_eq!(
+            synced_folder_path(home.path(), "Work", free),
+            home.path().join("Konspecter Work")
+        );
+        assert_eq!(
+            synced_folder_path(home.path(), "Konspecter", free),
+            home.path().join("Konspecter")
+        );
+        assert_eq!(
+            synced_folder_path(home.path(), "../a/b: c?", free),
+            home.path().join("Konspecter a-b- c")
+        );
+        assert_eq!(
+            synced_folder_path(home.path(), " .. ", free),
+            home.path().join("Konspecter")
+        );
+        // Taken by files, or by a connected folder: the next number.
+        fs::create_dir_all(home.path().join("Konspecter Work")).unwrap();
+        fs::write(home.path().join("Konspecter Work/a.md"), "a").unwrap();
+        fs::create_dir_all(home.path().join("Konspecter Work 2")).unwrap();
+        let connected = home.path().join("Konspecter Work 2");
+        assert_eq!(
+            synced_folder_path(home.path(), "Work", |path| path == connected),
+            home.path().join("Konspecter Work 3")
+        );
+        // An empty folder is taken over.
+        fs::create_dir_all(home.path().join("Konspecter Home")).unwrap();
+        assert_eq!(
+            synced_folder_path(home.path(), "Home", free),
+            home.path().join("Konspecter Home")
+        );
+    }
+
+    #[test]
+    fn connects_a_synced_folder_under_its_name() {
+        let (dir, mut library) = library();
+        let home = dir.path().join("home");
+        fs::create_dir_all(&home).unwrap();
+        let (work, _) = library.add_synced(&home, "Work", 1).unwrap();
+        assert_eq!(work.alias.as_deref(), Some("Work"));
+        assert!(Path::new(&work.path).ends_with("Konspecter Work"));
+        let (again, _) = library.add_synced(&home, "Work", 2).unwrap();
+        assert!(Path::new(&again.path).ends_with("Konspecter Work 2"));
+        let (own, _) = library.add_synced(&home, "Konspecter", 3).unwrap();
+        assert_eq!(own.alias, None);
+        assert_eq!(
+            library.add_synced(&home, "  ", 4).unwrap_err(),
+            LibraryError::InvalidAlias
+        );
+        assert_eq!(library.infos().len(), 3);
     }
 
     #[test]

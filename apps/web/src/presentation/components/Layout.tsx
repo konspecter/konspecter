@@ -26,6 +26,7 @@ import { useSwipe } from "../hooks/use-swipe";
 import { Antenna } from "./Antenna";
 import { DetailsSlot } from "./details-slot";
 import { IslandSlot } from "./island-slot";
+import type { FolderRoots } from "../../application/notes/folder-roots";
 import type { LibraryControls } from "../app/library";
 import { newNoteState } from "./new-note";
 import {
@@ -58,6 +59,8 @@ type LayoutProps = {
   catalog: NoteCatalog;
   /** Desktop: the connected folders. */
   library?: LibraryControls | undefined;
+  /** The synced folders: the tree's roots, and where a new note goes. */
+  roots?: FolderRoots | undefined;
   activity: Activity;
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
@@ -129,6 +132,7 @@ export function Layout({
   store,
   catalog,
   library,
+  roots,
   activity,
   theme,
   onThemeChange,
@@ -239,9 +243,9 @@ export function Layout({
       newNoteState(
         activeTag,
         location.state,
-        currentNoteId === null ? null : (library?.folderOf(currentNoteId) ?? null),
+        currentNoteId === null ? null : (roots?.folderOf(currentNoteId) ?? null),
       ),
-    [activeTag, location.state, currentNoteId, library],
+    [activeTag, location.state, currentNoteId, roots],
   );
 
   const toggleSidebar = useCallback(() => {
@@ -503,6 +507,7 @@ export function Layout({
           store={store}
           catalog={catalog}
           library={library}
+          roots={roots}
           open={sidebarOpen}
           currentNoteId={currentNoteId}
           activeTag={activeTag}
