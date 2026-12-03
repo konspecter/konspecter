@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.1 — 2026-12-03
+
+- **Fast imports again:** importing many `.md` files in the browser or on a phone takes as long
+  as before 0.21.0. A new conspect still goes into your only folder when you have just one.
+
 ## 0.21.0 — 2026-12-03
 
 - **One folder tree everywhere:** your phone and the browser show exactly the folders your
