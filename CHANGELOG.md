@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.0 — 2026-12-03
+
+- **Menus by long press:** on a phone or tablet, press and hold a row in the sidebar (a
+  conspect, a tag, a folder) for its menu, the one a right click opens on a computer.
+
 ## 0.19.0 — 2026-12-03
 
 - **The same folders on every device:** each conspect remembers which of your folders it is in,
