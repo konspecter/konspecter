@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.21.0 — 2026-12-03
+
+- **One folder tree everywhere:** your phone and the browser show exactly the folders your
+  computer does. Conspects from before folders synced are filed in their folder the next time a
+  computer syncs, so **Not in a folder** no longer appears beside them.
+- **Disconnect a folder from any device:** a folder's menu has **Disconnect…** on every device,
+  your phone included. The folder is disconnected on all your devices at once: computers keep its
+  files, and the browser and phones no longer show its conspects. If no computer has the folder,
+  its conspects are gone, and the dialog says so. Update your own server first: an older one
+  treats a disconnect as deleting the conspects, and your other computers would move their copies
+  to the trash.
+
 ## 0.20.0 — 2026-12-03
 
 - **Menus by long press:** on a phone or tablet, press and hold a row in the sidebar (a
