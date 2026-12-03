@@ -176,13 +176,28 @@ func TestNotesKeepTheirFolder(t *testing.T) {
 	if changed, _, _ := db.Changes(ctx, user.ID, 0, 10); len(changed) != 1 || changed[0].Folder != home {
 		t.Errorf("changes = %+v", changed)
 	}
-	deleted, err := db.DeleteNote(ctx, user.ID, "n1", 3)
+	deleted, err := db.DeleteNote(ctx, user.ID, "n1", 3, notes.LeftFolder{})
 	if err != nil || deleted.Folder != "" {
 		t.Errorf("deleted = %+v, %v (the folder goes with the content)", deleted, err)
 	}
 	plain, err := db.CreateNote(ctx, user.ID, "n2", "x", testKeyID, testQuota, "")
 	if err != nil || plain.Folder != "" {
 		t.Errorf("a note without a folder = %+v, %v", plain, err)
+	}
+	// A note deleted with its folder disconnected keeps the folder, under its own key only.
+	plans := "ksp1.k1.plans"
+	for _, id := range []string{"n3", "n4"} {
+		if _, err := db.CreateNote(ctx, user.ID, id, "x", testKeyID, testQuota, plans); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left, err := db.DeleteNote(ctx, user.ID, "n3", 1, notes.LeftFolder{Folder: plans, KeyID: testKeyID})
+	if err != nil || left.Folder != plans || !left.Deleted() {
+		t.Errorf("deleted with its folder = %+v, %v", left, err)
+	}
+	other, err := db.DeleteNote(ctx, user.ID, "n4", 1, notes.LeftFolder{Folder: "ksp1.k0.plans", KeyID: "k0"})
+	if err != nil || other.Folder != "" {
+		t.Errorf("deleted with a folder under another key = %+v, %v", other, err)
 	}
 }
 
@@ -220,7 +235,7 @@ func TestNoteLifecycle(t *testing.T) {
 		t.Errorf("ListNotes = %+v, %v", list, err)
 	}
 
-	deleted, err := db.DeleteNote(ctx, user.ID, "n1", 2)
+	deleted, err := db.DeleteNote(ctx, user.ID, "n1", 2, notes.LeftFolder{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,18 +269,18 @@ func TestStaleRevisionsConflict(t *testing.T) {
 	if conflict.Current.Revision != 2 || conflict.Current.Content != "v2 from device A" {
 		t.Errorf("conflict current = %+v", conflict.Current)
 	}
-	if _, err := db.DeleteNote(ctx, user.ID, "n1", 1); !errors.As(err, &conflict) {
+	if _, err := db.DeleteNote(ctx, user.ID, "n1", 1, notes.LeftFolder{}); !errors.As(err, &conflict) {
 		t.Errorf("stale delete error = %v", err)
 	}
 
-	if _, err := db.DeleteNote(ctx, user.ID, "n1", 2); err != nil {
+	if _, err := db.DeleteNote(ctx, user.ID, "n1", 2, notes.LeftFolder{}); err != nil {
 		t.Fatal(err)
 	}
 	_, err = db.UpdateNote(ctx, user.ID, "n1", "stale edit after delete", testKeyID, 2, testQuota, nil)
 	if !errors.As(err, &conflict) || !conflict.Current.Deleted() || conflict.Current.Revision != 3 {
 		t.Errorf("stale update of deleted note error = %v, want conflict with deleted current", err)
 	}
-	if _, err := db.DeleteNote(ctx, user.ID, "n1", 3); !errors.As(err, &conflict) || !conflict.Current.Deleted() {
+	if _, err := db.DeleteNote(ctx, user.ID, "n1", 3, notes.LeftFolder{}); !errors.As(err, &conflict) || !conflict.Current.Deleted() {
 		t.Errorf("delete of deleted note error = %v, want conflict", err)
 	}
 	if _, err := db.UpdateNote(ctx, user.ID, "missing", "x", testKeyID, 1, testQuota, nil); !errors.Is(err, notes.ErrNotFound) {
@@ -280,7 +295,7 @@ func TestDeletedNotes(t *testing.T) {
 	if _, err := db.CreateNote(ctx, user.ID, "n1", "v1", testKeyID, testQuota, ""); err != nil {
 		t.Fatal(err)
 	}
-	deleted, err := db.DeleteNote(ctx, user.ID, "n1", 1)
+	deleted, err := db.DeleteNote(ctx, user.ID, "n1", 1, notes.LeftFolder{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +419,7 @@ func TestChangesAreIncrementalAndOrdered(t *testing.T) {
 	if _, err := db.UpdateNote(ctx, user.ID, "a", "A2", testKeyID, 1, testQuota, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.DeleteNote(ctx, user.ID, "b", 1); err != nil {
+	if _, err := db.DeleteNote(ctx, user.ID, "b", 1, notes.LeftFolder{}); err != nil {
 		t.Fatal(err)
 	}
 	// A failed (conflicting) change must not consume a sequence number.
@@ -492,7 +507,7 @@ func TestTheQuotaBoundsWhatAnAccountStores(t *testing.T) {
 	if _, err := db.UpdateNote(ctx, user.ID, "a", "12", testKeyID, 1, quota, nil); err != nil {
 		t.Errorf("shrinking over the quota: %v", err)
 	}
-	if _, err := db.DeleteNote(ctx, user.ID, "b", 1); err != nil {
+	if _, err := db.DeleteNote(ctx, user.ID, "b", 1, notes.LeftFolder{}); err != nil {
 		t.Errorf("deleting over the quota: %v", err)
 	}
 	if got, err := db.Storage(ctx, user.ID, quota); err != nil || got != (notes.Storage{Used: 2, Quota: 4}) {

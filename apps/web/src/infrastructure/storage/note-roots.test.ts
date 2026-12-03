@@ -23,6 +23,8 @@ describe("NoteStore folders", () => {
     expect((await mustGet(store, note.id)).folder).toBe("Work");
     await store.put(createNote("# Plain", date, "plain"));
     expect((await mustGet(store, "plain")).folder).toBeUndefined();
+    // With one folder name only, a new note goes into it.
+    expect((await store.create("# Next", date)).folder).toBe("Work");
 
     expect((await store.folderTags("Work")).map((count) => count.tag.name)).toEqual(["lang"]);
     expect(await store.folderTags(null)).toEqual([]);
@@ -47,6 +49,57 @@ describe("NoteStore folders", () => {
     const made = await store.create("# Rust", date, { folder: "Work" });
     await engine.syncNow();
     expect(server.notes.get(made.id)?.folderName).toBe("Work");
+    engine.stop();
+  });
+
+  it("disconnects a folder: its notes go, and each deletion names the folder", async () => {
+    const server = new FakeServer();
+    await server.write("n1", "# Go", "Work");
+    await server.write("n2", "# Home", "Home");
+    const store = await newStore();
+    const engine = new SyncEngine(store, {
+      fetch: server.fetch,
+      scheduler: { set: () => null, clear: () => undefined },
+      random: () => 0.5,
+      isOnline: () => true,
+      now: () => date,
+      isVisible: () => true,
+    });
+    await engine.connect({ serverUrl: "https://sync.example.com", token: "ksp_ada" });
+    await engine.unlock(TEST_PASSPHRASE);
+    const unsynced = await store.create("# Draft", date, { folder: "Work" });
+
+    expect(await store.disconnectFolder("Work")).toBe(2);
+    expect(await store.get("n1")).toBeUndefined();
+    expect(await store.get(unsynced.id)).toBeUndefined();
+    expect(await store.get("n2")).toBeDefined();
+    await engine.syncNow();
+    // The note that never reached the server is not sent at all.
+    expect(server.deletions).toEqual([{ id: "n1", leftFolder: "Work" }]);
+    expect(server.notes.get("n1")?.folderName).toBe("Work");
+    expect(await store.syncEntries()).toEqual([
+      expect.objectContaining({ noteId: "n2", dirty: false }),
+    ]);
+    engine.stop();
+  });
+
+  it("drops the notes of a folder disconnected on another device", async () => {
+    const server = new FakeServer();
+    await server.write("n1", "# Go", "Work");
+    const store = await newStore();
+    const engine = new SyncEngine(store, {
+      fetch: server.fetch,
+      scheduler: { set: () => null, clear: () => undefined },
+      random: () => 0.5,
+      isOnline: () => true,
+      now: () => date,
+      isVisible: () => true,
+    });
+    await engine.connect({ serverUrl: "https://sync.example.com", token: "ksp_ada" });
+    await engine.unlock(TEST_PASSPHRASE);
+    await server.remove("n1", "Work");
+    await engine.syncNow();
+    expect(await store.get("n1")).toBeUndefined();
     engine.stop();
   });
 });
@@ -74,6 +127,19 @@ describe("NoteRoots", () => {
     expect(roots.folderOf(plain.id)).toBeNull();
 
     await store.delete(java.id);
+    await vi.waitFor(() => {
+      expect(rootNames(roots)).toEqual([]);
+    });
+  });
+
+  it("drops a disconnected folder's root", async () => {
+    const store = await newStore();
+    await store.create("# Go", date, { folder: "Work" });
+    await store.create("# Plans", date, { folder: "Plans" });
+    const roots = await NoteRoots.open(store);
+    expect(rootNames(roots)).toEqual(["Plans", "Work"]);
+
+    await roots.disconnect("Plans");
     await vi.waitFor(() => {
       expect(rootNames(roots)).toEqual([]);
     });

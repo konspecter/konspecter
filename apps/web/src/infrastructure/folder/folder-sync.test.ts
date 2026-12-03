@@ -86,6 +86,7 @@ async function desktop(
   const made = new Map<string, FakeFolder>();
   const library = new FolderLibrary(connected, {
     setAlias: () => Promise.resolve(),
+    remove: () => Promise.resolve(),
     create: (name) => {
       const files = new FakeFolder();
       made.set(name, files);
@@ -233,6 +234,7 @@ describe("FolderSync", () => {
     await connected(web.engine);
     await connected(d.engine);
     expect(d.folder.files.has("gone.md")).toBe(true);
+    await web.engine.syncNow(); // The notes' folder, named by the desktop.
 
     await web.store.delete("gone");
     await web.engine.syncNow();
@@ -287,8 +289,14 @@ describe("FolderSync", () => {
 
     expect(await db.list()).toEqual([]);
     expect([...d.folder.files.keys()].sort()).toEqual(["synced.md", "written-offline.md"]);
-    expect(server.requests.slice(requests).filter((request) => request.startsWith("P"))).toEqual([
-      "POST /api/notes", // Only the note that was not on the server yet.
+    expect(
+      server.requests
+        .slice(requests)
+        .filter((request) => request.startsWith("P"))
+        .sort(),
+    ).toEqual([
+      "POST /api/notes", // The note that was not on the server yet.
+      "PUT /api/notes/synced", // Only to name its folder.
     ]);
     expect(
       liveNotes(server)
@@ -659,7 +667,7 @@ describe("FolderSync", () => {
     d.engine.stop();
   });
 
-  it("names the folders of notes from before outside the first folder only", async () => {
+  it("names the folders of notes from before, the first folder's too", async () => {
     const server = new FakeServer();
     const work = new FakeFolder();
     work.edit("go.md", "# Go");
@@ -680,18 +688,99 @@ describe("FolderSync", () => {
     const again = await desktop(server, { folder: d.folder, db: d.db, more });
     await again.engine.start();
 
-    // The first folder may hold notes this device received from others before:
-    // they are not claimed for it. The others are.
+    // No device shows notes in no folder (ADR-032).
     expect(
       liveNotes(server)
         .map((note) => [note.markdown, note.folderName])
         .sort(),
     ).toEqual([
       ["# Go", "Work"],
-      ["# Java", null],
+      ["# Java", "Konspecter"],
     ]);
     expect(again.engine.getStatus()).toMatchObject({ state: "idle", pending: 0 });
     again.engine.stop();
+  });
+
+  it("disconnects a folder from every device, every file kept", async () => {
+    const server = new FakeServer();
+    const plans = new FakeFolder();
+    plans.edit("roadmap.md", "# Roadmap");
+    plans.edit("ideas.md", "# Ideas");
+    const a = await desktop(server, {
+      more: [{ id: "plans", path: "/Users/ada/Plans", folder: plans }],
+    });
+    a.folder.edit("java.md", "# Java");
+    await a.files.refresh();
+    await connected(a.engine);
+    const b = await desktop(server, { id: "bob", path: "/Users/bob/Konspecter" });
+    await connected(b.engine);
+    const web = await library(server);
+    await connected(web.engine);
+    expect([...(b.made.get("Plans")?.files.keys() ?? [])].sort()).toEqual([
+      "ideas.md",
+      "roadmap.md",
+    ]);
+    // A file not synced yet is simply forgotten.
+    plans.edit("draft.md", "# Draft");
+    plans.notify({ paths: ["draft.md"], rescan: false });
+    await vi.waitFor(async () => {
+      expect(await a.library.get("plans/draft.md")).toBeDefined();
+    });
+
+    await a.sync.disconnect("plans");
+    expect(a.library.roots().map((root) => root.name)).toEqual(["Konspecter"]);
+    await a.engine.syncNow();
+
+    expect(liveNotes(server).map((note) => note.markdown)).toEqual(["# Java"]);
+    expect(server.deletions.map((deletion) => deletion.leftFolder)).toEqual(["Plans", "Plans"]);
+    expect([...plans.files.keys()].sort()).toEqual(["draft.md", "ideas.md", "roadmap.md"]);
+    expect(plans.trashed).toEqual([]);
+
+    // The other computer disconnects its folder of that name, files kept.
+    await b.engine.syncNow();
+    expect(b.library.roots().map((root) => root.name)).toEqual(["Konspecter"]);
+    expect([...(b.made.get("Plans")?.files.keys() ?? [])].sort()).toEqual([
+      "ideas.md",
+      "roadmap.md",
+    ]);
+    expect(b.made.get("Plans")?.trashed).toEqual([]);
+    expect(b.engine.getStatus()).toMatchObject({ state: "idle", pending: 0, blocked: 0 });
+
+    // The web app drops its notes.
+    await web.engine.syncNow();
+    expect((await web.store.list()).map((note) => [note.markdown, note.folder])).toEqual([
+      ["# Java", "Konspecter"],
+    ]);
+    expect(liveNotes(server)).toHaveLength(1);
+    a.engine.stop();
+    b.engine.stop();
+    web.engine.stop();
+  });
+
+  it("disconnects its folder when the web app disconnects it", async () => {
+    const server = new FakeServer();
+    const plans = new FakeFolder();
+    plans.edit("roadmap.md", "# Roadmap");
+    const d = await desktop(server, {
+      more: [{ id: "plans", path: "/Users/ada/Plans", folder: plans }],
+    });
+    d.folder.edit("java.md", "# Java");
+    await d.files.refresh();
+    await connected(d.engine);
+    const web = await library(server);
+    await connected(web.engine);
+
+    expect(await web.store.disconnectFolder("Plans")).toBe(1);
+    await web.engine.syncNow();
+    await d.engine.syncNow();
+
+    expect(d.library.folders().map((folder) => folder.id)).toEqual(["home"]);
+    expect([...plans.files.keys()]).toEqual(["roadmap.md"]);
+    expect(plans.trashed).toEqual([]);
+    expect(liveNotes(server).map((note) => note.markdown)).toEqual(["# Java"]);
+    expect(d.engine.getStatus()).toMatchObject({ state: "idle", pending: 0, blocked: 0 });
+    d.engine.stop();
+    web.engine.stop();
   });
 
   it("still syncs with a server from before synced folders", async () => {

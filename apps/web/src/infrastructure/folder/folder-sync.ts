@@ -30,6 +30,11 @@ export type FolderLink = {
    * pulled (ADR-031); null when it names none (notes from before, or new).
    */
   readonly folder: string | null;
+  /**
+   * On a queued deletion: the name of the folder the note leaves with, its
+   * folder having been disconnected (ADR-032).
+   */
+  readonly leftFolder?: string;
   readonly blocked: SyncBlock | null;
 };
 
@@ -56,10 +61,16 @@ type OneFolderState = { readonly folder: string; readonly adopting: boolean };
  * Every connected folder syncs (ADR-030), and so does the folder each note
  * is in, by its name (ADR-031): a pushed note names its file's folder, and a
  * pulled one goes into the folder of that name, made if this device has none
- * (a note without one goes into the first folder). The links of a folder that is disconnected (or
- * cannot be opened) are **dormant**: they push nothing, deletions included,
- * and take nothing in, so the folder's notes stay as they are on the server
- * and on other devices; connected again, the folder picks them up.
+ * (a note without one goes into the first folder, and is then named for it).
+ *
+ * A folder **disconnected** here or on another device leaves sync on every
+ * device (ADR-032): its notes are deleted on the server with a deletion that
+ * names the folder, and a device that receives one disconnects its folder of
+ * that name. No file is touched; connected again, the folder is new to sync.
+ * The links of a folder that cannot be opened (a disk not mounted) are
+ * **dormant**: they push nothing, deletions included, and take nothing in,
+ * so the folder's notes stay as they are on the server and on other devices
+ * until it opens again.
  */
 export class FolderSync implements SyncStore {
   readonly #files: FolderLibrary;
@@ -330,6 +341,56 @@ export class FolderSync implements SyncStore {
     if (state.selection) await this.#files.saveEditorSelection(path, state.selection);
   }
 
+  /**
+   * Disconnects a folder from every device (ADR-032). Each synced note of it
+   * leaves sync with a deletion that names the folder, so the other devices
+   * disconnect theirs instead of deleting their copies; a file that never
+   * reached the server is forgotten. The files stay where they are.
+   */
+  disconnect(folder: string): Promise<void> {
+    return this.#serial(() => this.#disconnect(folder));
+  }
+
+  /** `gone`: a note the server deleted already, whose link is simply dropped. */
+  async #disconnect(folder: string, gone?: string): Promise<void> {
+    const name = this.#files.labelOf(folder);
+    const links = [...this.#links.values()].filter(
+      (link) => link.path !== null && this.#folderOf(link.path) === folder,
+    );
+    const leaving = links.filter((link) => link.baseRevision !== null && link.noteId !== gone);
+    await this.#save(
+      leaving.map((link) => ({
+        ...link,
+        path: null,
+        syncedHash: null,
+        blocked: null,
+        ...(name === null ? {} : { leftFolder: name }),
+      })),
+      links.filter((link) => !leaving.includes(link)).map((link) => link.noteId),
+    );
+    this.#active = new Set([...this.#active].filter((id) => id !== folder));
+    await this.#saveState();
+    await this.#files.disconnect(folder);
+    const first = leaving[0];
+    if (first) this.#emit({ noteId: first.noteId, source: "local" });
+  }
+
+  /**
+   * A note left sync with its folder, disconnected on another device: the
+   * folder it is in here goes too, unless it is now in a folder of another
+   * name (moved meanwhile): then it stays, as a new note of that folder.
+   */
+  async #leave(link: FolderLink & { readonly path: string }, name: string): Promise<void> {
+    const folder = this.#folderOf(link.path);
+    if (this.#files.labelOf(folder) === name) {
+      await this.#disconnect(folder, link.noteId);
+      return;
+    }
+    const kept = newLink(link.path);
+    await this.#save([kept], [link.noteId]);
+    this.#emit({ noteId: kept.noteId, source: "local" });
+  }
+
   // --- Following the folder ------------------------------------------------
 
   /**
@@ -439,8 +500,13 @@ export class FolderSync implements SyncStore {
         await this.#linkSynced(remote, path);
         return "applied";
       }
-      // A disconnected folder's note waits as it is, for the folder to come back.
+      // A note of a folder that cannot be opened waits as it is, for the folder.
       if (this.#dormant(link)) return "unchanged";
+      // Its folder was disconnected elsewhere: so it is here, files kept.
+      if (remote.deleted && remote.folder !== undefined && link.path !== null) {
+        await this.#leave({ ...link, path: link.path }, remote.folder);
+        return "applied";
+      }
       const entry = await this.#entry(link);
       if (entry.baseRevision === remote.revision && !entry.dirty) return "unchanged";
       if (entry.dirty && entry.deleted && remote.deleted) {
@@ -569,6 +635,7 @@ export class FolderSync implements SyncStore {
       baseRevision: link.baseRevision,
       dirty: deleted || this.#folderDirty(link) || (await this.#isDirty(link)),
       deleted,
+      ...(deleted && link.leftFolder !== undefined ? { leftFolder: link.leftFolder } : {}),
       blocked: link.blocked,
     };
   }
@@ -581,19 +648,14 @@ export class FolderSync implements SyncStore {
 
   /**
    * Whether the note's folder must reach the server: its file is in a folder
-   * of another name than the server's (a new alias, a note moved). A note the
-   * server files nowhere is claimed by its folder only outside the first one:
-   * there land the notes this device received before folders synced, and
-   * claiming those for the first folder here would move them on the device
-   * they came from. Its next edit names its folder anyway.
+   * of another name than the server's (a new alias, a note moved), or the
+   * server files it nowhere. Every note is named for its folder, the first
+   * one's too, so no device shows notes in no folder (ADR-032).
    */
   #folderDirty(link: FolderLink): boolean {
     if (link.path === null || this.#dormant(link)) return false;
-    const folder = this.#folderOf(link.path);
-    const name = this.#files.labelOf(folder);
-    if (name === null) return false;
-    if (link.folder !== null) return name !== link.folder;
-    return folder !== this.#files.openFolders()[0];
+    const name = this.#files.labelOf(this.#folderOf(link.path));
+    return name !== null && name !== link.folder;
   }
 
   /** A file that never reached the server with exactly this text, if any. */
@@ -692,7 +754,7 @@ function newLink(path: string): FolderLink {
 /** A stored link; anything malformed is dropped (its file is linked anew). */
 function parseLink(value: unknown): FolderLink[] {
   if (typeof value !== "object" || value === null) return [];
-  const { noteId, path, baseRevision, syncedHash, folder, blocked } = value as Record<
+  const { noteId, path, baseRevision, syncedHash, folder, leftFolder, blocked } = value as Record<
     string,
     unknown
   >;
@@ -713,6 +775,9 @@ function parseLink(value: unknown): FolderLink[] {
         syncedHash,
         // Links from before folders synced have none: the server names none either.
         folder: typeof folder === "string" ? folder : null,
+        ...(path === null && typeof leftFolder === "string" && leftFolder !== ""
+          ? { leftFolder }
+          : {}),
         blocked: parseSyncBlock(blocked),
       },
     ];

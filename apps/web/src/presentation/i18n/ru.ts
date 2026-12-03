@@ -34,7 +34,11 @@ export const ru: Dictionary = {
   "folder.ignore": "Игнорируемые файлы…",
   "folder.ignoreTitle": "Игнорируемые файлы в {folder}",
   "folder.reformat": "Переупорядочить…",
-  "folder.remove": "Убрать из Konspecter…",
+  "folder.remove": "Отключить…",
+  "folder.disconnectTitle": "Отключить {folder}?",
+  "folder.disconnectMessage":
+    "Конспекты папки уйдут с этого устройства и из синхронизации, а сама папка отключится на всех ваших устройствах. На компьютерах её файлы остаются на месте; на телефонах и в веб-приложении её конспектов больше не будет. Если папки нет ни на одном компьютере, её конспекты пропадут.",
+  "folder.disconnect": "Отключить",
   "library.reveal.mac": "Показать в Finder",
   "library.reveal.windows": "Показать в Проводнике",
   "library.reveal.other": "Показать в Файлах",
@@ -363,10 +367,10 @@ Map<String, Integer> counts = new HashMap<>();
     "Ни одна папка не подключена. Добавьте папку с файлами {md}, чтобы хранить в ней конспекты.",
   "settings.library.add": "Добавить папку…",
   "settings.library.alias": "Псевдоним…",
-  "settings.library.remove": "Убрать",
-  "settings.library.removeTitle": "Убрать {folder} из Konspecter?",
+  "settings.library.remove": "Отключить",
+  "settings.library.removeTitle": "Отключить {folder}?",
   "settings.library.removeMessage":
-    "Konspecter перестанет показывать и синхронизировать конспекты из {path}. Ничего не удаляется: файлы и папки остаются на месте, а конспекты — на других ваших устройствах. Папку можно добавить снова в любой момент.",
+    "Конспекты папки перестанут синхронизироваться, а сама папка отключится на всех ваших устройствах. Ни один файл не удаляется: файлы в {path} остаются на месте, а на других ваших компьютерах папка остаётся со своими файлами. На телефонах и в веб-приложении её конспектов больше не будет. Папку можно добавить снова в любой момент.",
   "settings.library.aliasTitle": "Псевдоним для {folder}",
   "settings.library.aliasLabel": "Псевдоним",
   "settings.library.aliasHint":

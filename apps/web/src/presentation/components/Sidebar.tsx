@@ -294,6 +294,19 @@ export const Sidebar = memo(function Sidebar({
   const addErrorText = useErrorMessage(addError);
   const addRefusal = addFolderRefusal(addError);
   const navigate = useNavigate();
+  /** Web and mobile: the synced folder whose disconnection is being confirmed. */
+  const [disconnecting, setDisconnecting] = useState<string | null>(null);
+  const disconnect = (folder: string) => {
+    if (!roots?.disconnect) return;
+    // The open note goes with its folder: back to the start.
+    const leaving = currentNoteId !== null && roots.folderOf(currentNoteId) === folder;
+    roots
+      .disconnect(folder)
+      .then(() => {
+        if (leaving) void navigate("/");
+      })
+      .catch(setAddError);
+  };
   /** A folder's menu item that asked for a dialog, and the folder. */
   const [folderAction, setFolderAction] = useState<{
     folder: LibraryFolder;
@@ -305,9 +318,10 @@ export const Sidebar = memo(function Sidebar({
       folderId === null
         ? undefined
         : folderLibrary?.folders.getSnapshot().find((f) => f.id === folderId);
-    // Web and mobile: a synced folder's root makes new notes in it.
+    // Web and mobile: a synced folder's root makes new notes in it, and
+    // disconnects it from every device (ADR-032).
     if (folderId !== null && !folder) {
-      return [
+      const items: ContextMenuItem[] = [
         {
           label: t("folder.newNote"),
           onSelect: () => {
@@ -318,6 +332,16 @@ export const Sidebar = memo(function Sidebar({
           },
         },
       ];
+      if (folderId !== NO_FOLDER && roots?.disconnect) {
+        items.push({
+          label: t("folder.remove"),
+          danger: true,
+          onSelect: () => {
+            setDisconnecting(folderId);
+          },
+        });
+      }
+      return items;
     }
     if (folder && folderLibrary) {
       return folderMenuItems(folder, folderLibrary, {
@@ -509,6 +533,21 @@ export const Sidebar = memo(function Sidebar({
             setFolderAction(null);
           }}
           onError={setAddError}
+        />
+      )}
+      {disconnecting !== null && (
+        <ConfirmDialog
+          title={t("folder.disconnectTitle", { folder: disconnecting })}
+          message={t("folder.disconnectMessage")}
+          confirmLabel={t("folder.disconnect")}
+          danger
+          onConfirm={() => {
+            setDisconnecting(null);
+            disconnect(disconnecting);
+          }}
+          onCancel={() => {
+            setDisconnecting(null);
+          }}
         />
       )}
       {confirming && (

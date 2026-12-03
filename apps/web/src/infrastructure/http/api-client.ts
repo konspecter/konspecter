@@ -184,7 +184,10 @@ export class ApiClient {
     }
   }
 
-  /** A note from the wire, decrypted. A deleted note's text is not needed (and not read). */
+  /**
+   * A note from the wire, decrypted. A deleted note's text is not needed (and
+   * not read); its folder is, when it left with it (ADR-032).
+   */
   async #remote(value: unknown): Promise<RemoteNote> {
     const wire = asRecord(value);
     const { id, content, folder: sealedFolder, deleted_at: deletedAt } = wire;
@@ -195,12 +198,22 @@ export class ApiClient {
     if (!deleted) {
       const { key, keyId } = this.#requireCipher();
       markdown = await decryptNote(key, keyId, id, content);
-      if (typeof sealedFolder === "string" && sealedFolder !== "") {
-        // A folder that cannot be read is no folder: the note still syncs.
-        folder = await decryptNote(key, keyId, folderAad(id), sealedFolder).catch(() => null);
-      }
+    }
+    if (typeof sealedFolder === "string" && sealedFolder !== "") {
+      // A folder that cannot be read is no folder: the note still syncs (a
+      // deletion is then a plain one).
+      folder = await this.#decryptFolder(id, sealedFolder);
     }
     return parseRemoteNote({ id, markdown, folder, revision: wire.revision, deleted });
+  }
+
+  async #decryptFolder(noteId: string, sealed: string): Promise<string | null> {
+    try {
+      const { key, keyId } = this.#requireCipher();
+      return await decryptNote(key, keyId, folderAad(noteId), sealed);
+    } catch {
+      return null;
+    }
   }
 
   /** Signs this device out: its token stops working and it leaves the account's device list. */
@@ -261,9 +274,20 @@ export class ApiClient {
     return this.#remote(await this.#write("PUT", path, { ...body, base_revision: baseRevision }));
   }
 
-  async deleteNote(id: string, baseRevision: number): Promise<void> {
+  /**
+   * Deletes a note. `leftFolder` names the folder it leaves with, when it
+   * goes because that folder was disconnected (ADR-032): the other devices
+   * then disconnect theirs, files kept, instead of deleting their copies.
+   */
+  async deleteNote(id: string, baseRevision: number, leftFolder?: string): Promise<void> {
     const path = `api/notes/${encodeURIComponent(id)}?base_revision=${String(baseRevision)}`;
-    await this.#request("DELETE", path);
+    if (leftFolder === undefined || leftFolder === "" || this.#noFolders) {
+      await this.#request("DELETE", path);
+      return;
+    }
+    await this.#request("DELETE", path, {
+      folder: await this.#encrypt(folderAad(id), leftFolder),
+    });
   }
 
   async changes(since: number, limit = 100): Promise<ChangesPage> {

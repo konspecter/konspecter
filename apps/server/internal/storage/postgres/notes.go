@@ -223,12 +223,14 @@ func (db *DB) UpdateNote(ctx context.Context, userID, id, content, keyID string,
 }
 
 // DeleteNote marks the note deleted if it is still at baseRevision, and
-// clears its content and folder: that frees its space.
-func (db *DB) DeleteNote(ctx context.Context, userID, id string, baseRevision int64) (notes.Note, error) {
+// clears its content: that frees its space. Its folder goes too, unless the
+// note left with it (its folder was disconnected) under the note's own key.
+func (db *DB) DeleteNote(ctx context.Context, userID, id string, baseRevision int64, left notes.LeftFolder) (notes.Note, error) {
 	return db.change(ctx, userID, id, baseRevision, "delete", nil, `
-		UPDATE notes SET content = '', folder = NULL, revision = revision + 1, updated_at = now(), deleted_at = now(), change_seq = $4
+		UPDATE notes SET content = '', revision = revision + 1, updated_at = now(), deleted_at = now(), change_seq = $4,
+			folder = CASE WHEN $5::text <> '' AND key_id = $6 THEN $5 END
 		WHERE user_id = $1 AND id = $2 AND revision = $3 AND deleted_at IS NULL
-		RETURNING `+noteColumns)
+		RETURNING `+noteColumns, left.Folder, left.KeyID)
 }
 
 // change runs a conditional UPDATE. When no row matches, it reports why: the

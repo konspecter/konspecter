@@ -52,6 +52,8 @@ export class NoteRoots implements FolderRoots {
     return this.#store.folderTags(folder === NO_FOLDER ? null : folder);
   }
 
+  readonly disconnect = (folder: string): Promise<number> => this.#store.disconnectFolder(folder);
+
   async #changed(noteId: string): Promise<void> {
     const note = await this.#store.get(noteId).catch(() => undefined);
     if (note) this.#folders.set(noteId, note.folder ?? NO_FOLDER);

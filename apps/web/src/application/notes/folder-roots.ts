@@ -26,6 +26,13 @@ export type FolderRoots = {
   folderOf(noteId: string): string | null;
   /** One root's tags. */
   tags(folder: string): Promise<TagCount[]>;
+  /**
+   * Web and mobile: disconnects a synced folder from every device (ADR-032).
+   * Its notes leave this device and sync; computers keep their files.
+   * Returns how many notes went. (The desktop disconnects a connected folder
+   * through its library controls.)
+   */
+  readonly disconnect?: (folder: string) => Promise<number>;
 };
 
 /** Folder names in the order people read them, case and accents aside; then exactly. */

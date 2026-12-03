@@ -15,6 +15,7 @@ async function twoFolders({ available = true } = {}) {
   work.edit("go.md", "# Go #lang");
   work.edit("ops/deploy.md", "# Deploy");
   const aliases: [string, string | null][] = [];
+  const removed: string[] = [];
   const store = (folder: FakeFolder, id: string) =>
     new FolderStore(folder, db, { graceMs: 5, readingPrefix: `file:${id}/` });
   const library = new FolderLibrary(
@@ -39,9 +40,13 @@ async function twoFolders({ available = true } = {}) {
         aliases.push([folder, alias]);
         return Promise.resolve();
       },
+      remove(folder) {
+        removed.push(folder);
+        return Promise.resolve();
+      },
     },
   );
-  return { db, home, work, library, aliases };
+  return { db, home, work, library, aliases, removed };
 }
 
 describe("FolderLibrary", () => {
@@ -90,8 +95,29 @@ describe("FolderLibrary", () => {
     expect(home.files.has("kotlin.md")).toBe(true);
   });
 
+  it("disconnects a folder live: gone from the list, its notes told as gone, files kept", async () => {
+    const { library, work, removed } = await twoFolders();
+    const changes: string[] = [];
+    library.onChange((change) => changes.push(change.noteId));
+    const folders = vi.fn();
+    library.subscribeFolders(folders);
+
+    await library.disconnect("b");
+
+    expect(removed).toEqual(["b"]);
+    expect(folders).toHaveBeenCalled();
+    expect(library.folders().map((folder) => folder.id)).toEqual(["a"]);
+    expect(library.roots().map((root) => root.id)).toEqual(["a"]);
+    expect((await library.list()).map((note) => note.id)).toEqual(["a/java.md"]);
+    expect(changes.sort()).toEqual(["b/go.md", "b/ops/deploy.md"]);
+    expect(work.files.size).toBe(2);
+  });
+
   it("refuses a new note when no folder is open", async () => {
-    const library = new FolderLibrary([], { setAlias: () => Promise.resolve() });
+    const library = new FolderLibrary([], {
+      setAlias: () => Promise.resolve(),
+      remove: () => Promise.resolve(),
+    });
 
     await expect(library.create("# Lost", date)).rejects.toMatchObject({ code: "no_folder" });
     expect(await library.list()).toEqual([]);

@@ -182,6 +182,7 @@ export class FakeServer {
       return this.#delete(
         decodeURIComponent(noteId),
         Number(url.searchParams.get("base_revision")),
+        body,
       );
     }
     return json(404, error("not_found", "no such endpoint"));
@@ -268,16 +269,30 @@ export class FakeServer {
     return json(200, { token: request.token, device: { id: "d1" }, user: {} });
   }
 
-  /** A deletion made by another device, directly on the server. */
-  remove(id: string): void {
+  /**
+   * A deletion made by another device, directly on the server; with
+   * `leftFolder`, it disconnected the note's folder (ADR-032).
+   */
+  async remove(id: string, leftFolder?: string): Promise<void> {
+    await this.#ready;
     const note = this.notes.get(id);
-    if (note)
-      Object.assign(note, {
-        revision: note.revision + 1,
-        deletedAt: "2026-09-28T10:00:00Z",
-        seq: this.#nextSeq(),
-      });
+    const key = this.#key;
+    if (!note) return;
+    Object.assign(note, {
+      content: "",
+      folderName: leftFolder ?? null,
+      folderContent:
+        leftFolder === undefined || !key
+          ? null
+          : await encryptNote(key.contentKey, key.record.keyId, `${id}/folder`, leftFolder),
+      revision: note.revision + 1,
+      deletedAt: "2026-09-28T10:00:00Z",
+      seq: this.#nextSeq(),
+    });
   }
+
+  /** Every deletion pushed, in order, and the folder each left with. */
+  readonly deletions: { readonly id: string; readonly leftFolder: string | null }[] = [];
 
   /** Ends every open event stream, as a dropped connection would. */
   dropStreams(): void {
@@ -436,14 +451,18 @@ export class FakeServer {
     return json(200, wire(note));
   }
 
-  #delete(id: string, base: number): Response {
+  /** A deletion; one that sends a folder keeps it: the note left with its folder (ADR-032). */
+  async #delete(id: string, base: number, body: Json): Promise<Response> {
     const note = this.notes.get(id);
     if (!note || note.deletedAt !== null) return json(404, error("not_found", "note not found"));
     if (note.revision !== base) return conflict(note);
+    const left = await this.#folder(id, body);
+    if (left instanceof Response) return left;
+    this.deletions.push({ id, leftFolder: left ?? null });
     Object.assign(note, {
       content: "",
-      folderName: null,
-      folderContent: null,
+      folderName: left ?? null,
+      folderContent: typeof left === "string" ? String(body.folder) : null,
       revision: note.revision + 1,
       deletedAt: "2026-09-28T10:00:00Z",
       seq: this.#nextSeq(),

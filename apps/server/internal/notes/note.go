@@ -35,6 +35,18 @@ type Note struct {
 	DeletedAt *time.Time
 }
 
+// LeftFolder is the folder a deleted note left with: it was deleted because
+// that folder was disconnected (ADR-032), and the other devices disconnect
+// theirs instead of deleting their copies. The zero value is a plain
+// deletion.
+type LeftFolder struct {
+	// Folder is the folder's envelope, as Note.Folder.
+	Folder string
+	// KeyID names the key the envelope is encrypted with: it is kept only
+	// when that is the note's key.
+	KeyID string
+}
+
 // Deleted reports whether the note has been deleted.
 func (n Note) Deleted() bool { return n.DeletedAt != nil }
 
@@ -118,17 +130,27 @@ const MaxFolderBytes = 2048
 // ParseFolder checks a folder's envelope like ParseEnvelope, and that it is
 // encrypted with the same key as the note's content.
 func ParseFolder(folder, contentKeyID string) error {
-	if len(folder) > MaxFolderBytes {
-		return fmt.Errorf("folder is %d bytes; the limit is %d", len(folder), MaxFolderBytes)
-	}
-	keyID, err := ParseEnvelope(folder)
+	keyID, err := FolderKey(folder)
 	if err != nil {
-		return fmt.Errorf("folder: %w", err)
+		return err
 	}
 	if keyID != contentKeyID {
 		return errors.New("the folder is encrypted with another key than the note")
 	}
 	return nil
+}
+
+// FolderKey checks a folder's envelope like ParseEnvelope, and its size, and
+// returns the id of the key it is encrypted with.
+func FolderKey(folder string) (string, error) {
+	if len(folder) > MaxFolderBytes {
+		return "", fmt.Errorf("folder is %d bytes; the limit is %d", len(folder), MaxFolderBytes)
+	}
+	keyID, err := ParseEnvelope(folder)
+	if err != nil {
+		return "", fmt.Errorf("folder: %w", err)
+	}
+	return keyID, nil
 }
 
 var keyIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)

@@ -116,10 +116,26 @@ export class NoteStore implements NoteRepository {
     return record === undefined ? undefined : parseNote(record);
   }
 
-  /** A new note, filed in `folder` (a synced folder's name, ADR-031) when one is given. */
+  /**
+   * A new note, filed in `folder` (a synced folder's name, ADR-031) when one
+   * is given, else in the only folder the notes are filed in, if there is
+   * just one: so it is in the same folder on every device (ADR-032).
+   */
   async create(markdown: string, now: Date, { folder }: { folder?: string } = {}): Promise<Note> {
     const created = createNote(markdown, now);
-    return this.put(folder ? { ...created, folder } : created);
+    const filed = folder || (await this.#soleFolder());
+    return this.put(filed ? { ...created, folder: filed } : created);
+  }
+
+  /** The one folder name the notes are filed in; undefined for none, or several. */
+  async #soleFolder(): Promise<string | undefined> {
+    const names = new Set<string>();
+    for (const value of await this.#db.getAll("notes")) {
+      const { folder } = value as Record<string, unknown>;
+      if (typeof folder === "string" && folder !== "") names.add(folder);
+      if (names.size > 1) return undefined;
+    }
+    return [...names][0];
   }
 
   /**
@@ -513,6 +529,53 @@ export class NoteStore implements NoteRepository {
       }),
     );
     return countTags(entries.filter((entry) => inFolder.has(entry.noteId)));
+  }
+
+  /**
+   * Disconnects a synced folder (ADR-032): its notes leave this device and
+   * sync. Each deletion names the folder, so the other devices disconnect
+   * theirs (a computer keeps its files) instead of deleting their copies; a
+   * note that never reached the server is simply forgotten. Returns how many
+   * notes went.
+   */
+  async disconnectFolder(folder: string): Promise<number> {
+    const tx = this.#db.transaction(["notes", "tags", "reading", "sync"], "readwrite");
+    const sync = tx.objectStore("sync");
+    const ids = (await tx.objectStore("notes").getAll()).flatMap((value) => {
+      try {
+        const note = parseNote(value);
+        return note.folder === folder ? [note.id] : [];
+      } catch {
+        return [];
+      }
+    });
+    for (const id of ids) {
+      const entry = await readEntry(sync.get(id));
+      await Promise.all([
+        tx.objectStore("notes").delete(id),
+        tx.objectStore("tags").delete(id),
+        tx.objectStore("reading").delete(id),
+        entry && entry.baseRevision !== null
+          ? sync.put(
+              {
+                ...entry,
+                dirty: true,
+                deleted: true,
+                leftFolder: folder,
+                blocked: null,
+              } satisfies SyncEntry,
+              id,
+            )
+          : sync.delete(id),
+      ]);
+    }
+    await tx.done;
+    const search = await this.#search;
+    for (const id of ids) {
+      search?.remove(id);
+      this.#emit({ noteId: id, source: "local" });
+    }
+    return ids.length;
   }
 
   /** Notes tagged with `tag`. */

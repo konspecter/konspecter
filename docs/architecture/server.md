@@ -118,7 +118,7 @@ may not contain unknown fields. Errors look like `{"error": {"code": "…", "mes
 | `POST /api/notes`            | `{id, content, folder?}`            | 201 note, `Location`                                                                                                | 400, 409 `revision_conflict` (id taken), 409 key (\*), 507 `quota_exceeded` |
 | `PUT /api/notes/{id}`        | `{content, base_revision, folder?}` | 200 note (restores a deleted note at its revision)                                                                  | 404, 409 `revision_conflict`, 409 key (\*), 507 `quota_exceeded`            |
 | `GET /api/quota`             | (no auth)                           | 200 `{quota}`: the server's quota in bytes, for the terms                                                           |                                                                             |
-| `DELETE /api/notes/{id}`     | `?base_revision=N`                  | 204                                                                                                                 | 404, 409 `revision_conflict`                                                |
+| `DELETE /api/notes/{id}`     | `?base_revision=N`, `{folder?}`     | 204                                                                                                                 | 404, 409 `revision_conflict`                                                |
 | `GET /api/sync`              | `?since=cursor&limit=1..500`        | 200 `{notes, cursor, more, key_id}` (tombstones included)                                                           | 400                                                                         |
 | `GET /api/events`            |                                     | 200 `text/event-stream` (see below)                                                                                 | 401, 429 `too_many_streams`, 503                                            |
 | `DELETE /api/tokens/current` |                                     | 204 (this device signs out and leaves the account's list; also a device asked to wipe itself, which so says it has) | 401                                                                         |
@@ -128,7 +128,9 @@ A note is `{id, content, folder?, revision, created_at, updated_at, deleted_at?}
 folder the note is filed in, an envelope under the same key
 ([ADR-031](decisions/ADR-031-synced-folders.md)); one that is not, or is over 2 KiB, is
 `400 invalid_folder`. A `PUT` without it keeps the note's folder (unless the note was under
-another key), and a deletion clears it. (\*) Content that is not an envelope is
+another key), and a deletion clears it, unless it sends the folder the note leaves with (its
+folder was disconnected, [ADR-032](decisions/ADR-032-folder-disconnect-everywhere.md)): that
+one is kept in the tombstone when it is under the note's key. (\*) Content that is not an envelope is
 `400 invalid_content`; without a key it is `409 encryption_required`; under another key
 `409 key_mismatch`. `key_id` in `/api/sync` is the account's current key (`null` without
 one), so a device holding another key knows to unlock the new one.

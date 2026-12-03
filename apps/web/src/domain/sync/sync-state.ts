@@ -28,6 +28,12 @@ export type SyncEntry = {
   readonly dirty: boolean;
   /** Deleted locally; the deletion still has to reach the server. */
   readonly deleted: boolean;
+  /**
+   * A deletion's folder, when the note goes because that folder was
+   * disconnected (ADR-032): sent with it, so the other devices disconnect
+   * theirs instead of deleting their copies.
+   */
+  readonly leftFolder?: string;
   readonly blocked: SyncBlock | null;
 };
 
@@ -68,7 +74,10 @@ export function parseSyncEntry(value: unknown): SyncEntry {
   if (typeof value !== "object" || value === null) {
     throw new InvalidSyncStateError("Sync entry is not an object");
   }
-  const { noteId, baseRevision, dirty, deleted, blocked } = value as Record<string, unknown>;
+  const { noteId, baseRevision, dirty, deleted, leftFolder, blocked } = value as Record<
+    string,
+    unknown
+  >;
   if (typeof noteId !== "string" || noteId === "") {
     throw new InvalidSyncStateError("Sync entry has no note id");
   }
@@ -81,7 +90,14 @@ export function parseSyncEntry(value: unknown): SyncEntry {
   if (typeof dirty !== "boolean" || typeof deleted !== "boolean") {
     throw new InvalidSyncStateError(`Sync entry ${noteId} has invalid flags`);
   }
-  return { noteId, baseRevision, dirty, deleted, blocked: parseSyncBlock(blocked) };
+  return {
+    noteId,
+    baseRevision,
+    dirty,
+    deleted,
+    ...(deleted && typeof leftFolder === "string" && leftFolder !== "" ? { leftFolder } : {}),
+    blocked: parseSyncBlock(blocked),
+  };
 }
 
 export function parseSyncBlock(value: unknown): SyncBlock | null {

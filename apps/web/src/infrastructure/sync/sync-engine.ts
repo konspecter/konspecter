@@ -821,7 +821,7 @@ export class SyncEngine {
     const { noteId, baseRevision } = entry;
     try {
       if (entry.deleted) {
-        if (baseRevision !== null) await client.deleteNote(noteId, baseRevision);
+        if (baseRevision !== null) await client.deleteNote(noteId, baseRevision, entry.leftFolder);
         await this.#store.markPushed(noteId, "deleted");
         return false;
       }

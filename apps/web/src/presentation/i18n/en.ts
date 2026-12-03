@@ -37,7 +37,11 @@ export const en = {
   "folder.ignore": "Ignored files…",
   "folder.ignoreTitle": "Ignored files in {folder}",
   "folder.reformat": "Reformat…",
-  "folder.remove": "Remove from Konspecter…",
+  "folder.remove": "Disconnect…",
+  "folder.disconnectTitle": "Disconnect {folder}?",
+  "folder.disconnectMessage":
+    "Its conspects leave this device and sync, and the folder is disconnected on all your devices. On your computers its files stay where they are; phones and the web app no longer keep its conspects. If no computer has the folder, its conspects are lost.",
+  "folder.disconnect": "Disconnect",
   "library.reveal.mac": "Show in Finder",
   "library.reveal.windows": "Show in Explorer",
   "library.reveal.other": "Show in Files",
@@ -340,10 +344,10 @@ source, or delete this conspect when you are done.
     "No folder is connected. Add a folder of {md} files to keep your conspects in.",
   "settings.library.add": "Add folder…",
   "settings.library.alias": "Alias…",
-  "settings.library.remove": "Remove",
-  "settings.library.removeTitle": "Remove {folder} from Konspecter?",
+  "settings.library.remove": "Disconnect",
+  "settings.library.removeTitle": "Disconnect {folder}?",
   "settings.library.removeMessage":
-    "Konspecter stops showing and syncing the conspects in {path}. Nothing is deleted: the files and folders stay where they are, and the conspects stay on your other devices. You can add the folder again at any time.",
+    "Its conspects leave sync, and the folder is disconnected on all your devices. No file is deleted: the files in {path} stay where they are, and on your other computers the folder stays with its files. Phones and the web app no longer keep its conspects. You can add the folder again at any time.",
   "settings.library.aliasTitle": "Alias for {folder}",
   "settings.library.aliasLabel": "Alias",
   "settings.library.aliasHint":

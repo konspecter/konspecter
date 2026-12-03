@@ -73,7 +73,7 @@ async function desktopLibrary(folders: readonly TestFolder[]) {
             })
           : null,
     })),
-    { setAlias: () => Promise.resolve() },
+    { setAlias: () => Promise.resolve(), remove: () => Promise.resolve() },
   );
   const add = vi.fn(() => Promise.resolve());
   const remove = vi.fn<(folder: string) => Promise<void>>(() => Promise.resolve());
@@ -3012,6 +3012,32 @@ describe("synced folders on the web", () => {
       expect(notes.find((note) => note.markdown.includes("Standup"))?.folder).toBe("Work");
     });
   });
+
+  it("disconnects a folder from its root's menu once confirmed, and the tree is one again", async () => {
+    const store = await newStore();
+    await store.create("# Go", new Date(), { folder: "Work" });
+    await store.create("# Plans", new Date(), { folder: "Plans" });
+    const roots = await NoteRoots.open(store);
+    render(
+      <MemoryRouter>
+        <App store={store} roots={roots} />
+      </MemoryRouter>,
+    );
+    const tree = () => within(sidebar()).getByRole("navigation", { name: "Tags" });
+    const plans = await within(tree()).findByRole("button", { name: "Plans" });
+
+    await userEvent.pointer({ keys: "[MouseRight]", target: plans });
+    await userEvent.click(screen.getByRole("menuitem", { name: "Disconnect…" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Disconnect Plans?" });
+    expect(dialog).toHaveTextContent("If no computer has the folder, its conspects are lost.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Disconnect" }));
+
+    await waitFor(() => {
+      expect(within(tree()).queryByRole("button", { name: "Plans" })).not.toBeInTheDocument();
+    });
+    expect(within(tree()).queryByRole("button", { name: "Work" })).not.toBeInTheDocument();
+    expect((await store.list()).map((note) => note.folder)).toEqual(["Work"]);
+  });
 });
 
 describe("several folders", () => {
@@ -3116,7 +3142,7 @@ describe("several folders", () => {
       "Ignored files…",
       "Reformat…",
       "Add folder…",
-      "Remove from Konspecter…",
+      "Disconnect…",
     ]);
     await userEvent.keyboard("{Escape}");
 
@@ -3154,12 +3180,10 @@ describe("several folders", () => {
     await userEvent.click(within(await jobMenu()).getByRole("menuitem", { name: "Add folder…" }));
     expect(add).toHaveBeenCalledTimes(1);
 
-    // Removing asks first.
+    // Disconnecting asks first.
+    await userEvent.click(within(await jobMenu()).getByRole("menuitem", { name: "Disconnect…" }));
     await userEvent.click(
-      within(await jobMenu()).getByRole("menuitem", { name: "Remove from Konspecter…" }),
-    );
-    await userEvent.click(
-      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }),
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Disconnect" }),
     );
     expect(remove).toHaveBeenCalledWith("b");
   });
@@ -3203,16 +3227,15 @@ describe("several folders", () => {
       "/Users/ada/Work",
     ]);
 
-    await userEvent.click(within(table).getByRole("button", { name: "Remove Work" }));
-    const dialog = screen.getByRole("alertdialog", { name: "Remove Work from Konspecter?" });
-    expect(dialog).toHaveTextContent(
-      "Nothing is deleted: the files and folders stay where they are",
-    );
+    await userEvent.click(within(table).getByRole("button", { name: "Disconnect Work" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Disconnect Work?" });
+    expect(dialog).toHaveTextContent("No file is deleted: the files in /Users/ada/Work stay");
+    expect(dialog).toHaveTextContent("disconnected on all your devices");
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(remove).not.toHaveBeenCalled();
-    await userEvent.click(within(table).getByRole("button", { name: "Remove Work" }));
+    await userEvent.click(within(table).getByRole("button", { name: "Disconnect Work" }));
     await userEvent.click(
-      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }),
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Disconnect" }),
     );
     expect(remove).toHaveBeenCalledWith("b");
 

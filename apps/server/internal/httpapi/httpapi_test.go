@@ -256,12 +256,16 @@ func (f *fakeRepository) UpdateNote(_ context.Context, userID, id, content, keyI
 	})
 }
 
-func (f *fakeRepository) DeleteNote(_ context.Context, userID, id string, base int64) (notes.Note, error) {
+func (f *fakeRepository) DeleteNote(_ context.Context, userID, id string, base int64, left notes.LeftFolder) (notes.Note, error) {
 	return f.change(userID, id, base, false, nil, func(n *notes.Note) {
 		now := time.Now()
 		n.DeletedAt = &now
 		n.Content = ""
 		n.Folder = ""
+		// The storage keeps it under the note's key; here every note has the user's.
+		if left.Folder != "" && f.keys[userID].ID == left.KeyID {
+			n.Folder = left.Folder
+		}
 	})
 }
 
@@ -726,6 +730,49 @@ func TestNotesCarryTheirFolder(t *testing.T) {
 		if r := call(t, server, "POST", "/api/notes", adaToken, body); r.status != http.StatusBadRequest || errorCode(r) != "invalid_folder" {
 			t.Errorf("%s folder: %d %v", name, r.status, r.body)
 		}
+	}
+}
+
+func TestADeletionKeepsTheFolderTheNoteLeftWith(t *testing.T) {
+	server, _ := newTestServer(t)
+	for _, id := range []string{"n1", "n2", "n3"} {
+		body := fmt.Sprintf(`{"id":%q,"content":%q,"folder":%q}`, id, sealed("x"), sealed("Plans"))
+		call(t, server, "POST", "/api/notes", adaToken, body)
+	}
+	left := fmt.Sprintf(`{"folder":%q}`, sealed("Plans"))
+	if r := call(t, server, "DELETE", "/api/notes/n1?base_revision=1", adaToken, left); r.status != http.StatusNoContent {
+		t.Fatalf("delete with its folder = %d %v", r.status, r.body)
+	}
+	// A plain deletion names no folder: the other devices delete their copies.
+	if r := call(t, server, "DELETE", "/api/notes/n2?base_revision=1", adaToken, ""); r.status != http.StatusNoContent {
+		t.Fatalf("plain delete = %d %v", r.status, r.body)
+	}
+	r := call(t, server, "GET", "/api/sync?since=0", adaToken, "")
+	folders := map[string]any{}
+	list, _ := r.body["notes"].([]any)
+	for _, item := range list {
+		n := item.(map[string]any)
+		folders[n["id"].(string)] = n["folder"]
+	}
+	if folders["n1"] != sealed("Plans") || folders["n2"] != nil {
+		t.Errorf("deleted notes' folders = %v", folders)
+	}
+	for name, folder := range map[string]string{
+		"plain":     "Plans",
+		"too large": sealed(strings.Repeat("w", 2048)),
+	} {
+		body := fmt.Sprintf(`{"folder":%q}`, folder)
+		if r := call(t, server, "DELETE", "/api/notes/n3?base_revision=1", adaToken, body); r.status != http.StatusBadRequest || errorCode(r) != "invalid_folder" {
+			t.Errorf("%s folder: %d %v", name, r.status, r.body)
+		}
+	}
+	// Under another key than the note's, it is not kept.
+	body := fmt.Sprintf(`{"folder":%q}`, sealedWith("old-key", "Plans"))
+	if r := call(t, server, "DELETE", "/api/notes/n3?base_revision=1", adaToken, body); r.status != http.StatusNoContent {
+		t.Fatalf("delete under another key = %d %v", r.status, r.body)
+	}
+	if r := call(t, server, "GET", "/api/sync?since=0", adaToken, ""); strings.Contains(fmt.Sprint(r.body), sealedWith("old-key", "Plans")) {
+		t.Errorf("a folder under another key was kept: %v", r.body)
 	}
 }
 

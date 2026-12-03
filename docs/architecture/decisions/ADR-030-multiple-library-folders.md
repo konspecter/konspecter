@@ -48,7 +48,8 @@ and only one was open and synced at a time.
      is pulled again, and files that never reached the server wait until that pull is
      complete, as in ADR-024. Other folders' links are kept.
    - **A disconnected folder's links are dormant.** This covers a folder that is removed or
-     cannot be opened. Its links push nothing (deletions included) and take nothing in, so
+     cannot be opened. (A removed folder now leaves every device instead:
+     [ADR-032](ADR-032-folder-disconnect-everywhere.md).) Its links push nothing (deletions included) and take nothing in, so
      its notes stay as they are on the server and on the other devices. Connected again, the
      folder picks them up and uploads nothing twice.
    - **An emptied folder is adopted again.** That is a folder with none of its linked files.

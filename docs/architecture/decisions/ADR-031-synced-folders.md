@@ -1,7 +1,9 @@
 # ADR-031: Folders sync: the same structure on every device
 
 Status: accepted (2026-12-03). Extends [ADR-030](ADR-030-multiple-library-folders.md), whose
-connected folders stayed on the computer that connected them.
+connected folders stayed on the computer that connected them. Amended by
+[ADR-032](ADR-032-folder-disconnect-everywhere.md): every note is named for its folder, the
+first folder's too (point 4 no longer holds), and a disconnected folder leaves every device.
 
 ## Context
 

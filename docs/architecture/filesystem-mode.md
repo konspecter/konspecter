@@ -27,9 +27,10 @@ them, Konspecter reads and writes them in place, and sync carries them to the ot
   - A folder's **id** is a hash of its path, so the same folder connected again keeps it.
 - **Settings → Library** is a table of the folders (path, date added). Each row can be
   shown in Finder, Explorer or Files, given an **alias** (shown instead of the folder's
-  name), or **removed**.
-  - Removing a folder only disconnects it, the default folder included: its files and
-    folders stay where they are.
+  name), or **disconnected**.
+  - Disconnecting a folder deletes no file, the default folder included: its files and
+    folders stay where they are. It is disconnected on every device that syncs
+    ([ADR-032](decisions/ADR-032-folder-disconnect-everywhere.md)).
   - A list left empty stays empty: the default folder is not made again, and the app asks
     for a folder before anything can be written.
   - A folder that cannot be opened, or whose files cannot be read just now, stays listed as
@@ -67,10 +68,12 @@ and the SHA-256 of the text last synced.
 - **Several folders:** a note new to this device is written into the connected folder of
   the name it is filed under elsewhere, which is made (`~/Konspecter <name>`) when this
   computer has none; without a name, into the first folder
-  ([ADR-031](decisions/ADR-031-synced-folders.md)). A
-  removed folder's links are **dormant**: they push nothing and take nothing in, so its notes
-  stay as they are on the server and the other devices, and connected again it uploads
-  nothing twice.
+  ([ADR-031](decisions/ADR-031-synced-folders.md)). A disconnected folder's notes leave
+  sync with deletions that name it, so the other devices disconnect theirs, files kept
+  ([ADR-032](decisions/ADR-032-folder-disconnect-everywhere.md)). The links of a folder that
+  cannot be opened are **dormant**: they push nothing and take nothing in, so its notes stay
+  as they are on the server and the other devices, and once it opens it uploads nothing
+  twice.
 - **Adoption:** a folder new to sync (connected, connected again, back from a disk), an
   account or a key starts over: everything is pulled again, until then files that never
   reached the server wait, and a pulled note with exactly their text links to them rather

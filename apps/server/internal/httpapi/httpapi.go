@@ -28,7 +28,7 @@ type NoteRepository interface {
 	GetNote(ctx context.Context, userID, id string) (notes.Note, error)
 	CreateNote(ctx context.Context, userID, id, content, keyID string, defaultQuota int64, folder string) (notes.Note, error)
 	UpdateNote(ctx context.Context, userID, id, content, keyID string, baseRevision, defaultQuota int64, folder *string) (notes.Note, error)
-	DeleteNote(ctx context.Context, userID, id string, baseRevision int64) (notes.Note, error)
+	DeleteNote(ctx context.Context, userID, id string, baseRevision int64, folder notes.LeftFolder) (notes.Note, error)
 	Changes(ctx context.Context, userID string, cursor int64, limit int) ([]notes.Note, int64, error)
 	Storage(ctx context.Context, userID string, defaultQuota int64) (notes.Storage, error)
 	Key(ctx context.Context, userID string) (keys.Key, error)
@@ -475,7 +475,26 @@ func (a *api) deleteNote(w http.ResponseWriter, r *http.Request, user auth.User)
 		writeError(w, http.StatusBadRequest, "invalid_request", `query parameter "base_revision" is required`)
 		return
 	}
-	if _, err := a.notes.DeleteNote(r.Context(), user.ID, id, base); err != nil {
+	// A note deleted because its folder was disconnected names that folder
+	// (ADR-032): the other devices then disconnect it too, files kept.
+	var left notes.LeftFolder
+	if r.ContentLength != 0 {
+		var body struct {
+			Folder *string `json:"folder"`
+		}
+		if !a.decode(w, r, &body) {
+			return
+		}
+		if body.Folder != nil && *body.Folder != "" {
+			keyID, err := notes.FolderKey(*body.Folder)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, "invalid_folder", err.Error())
+				return
+			}
+			left = notes.LeftFolder{Folder: *body.Folder, KeyID: keyID}
+		}
+	}
+	if _, err := a.notes.DeleteNote(r.Context(), user.ID, id, base, left); err != nil {
 		a.noteError(w, r, err)
 		return
 	}

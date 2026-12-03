@@ -159,14 +159,14 @@ Right-click a folder's root (press and hold it on a touch screen, or press the m
 for everything you can do with it:
 **New conspect here**, **Show in Finder** (Explorer, Files), **Alias…**, **Ignored files…**
 (its `.konspecterignore`), **Reformat…** (move its conspects into their tags' folders),
-**Add folder…** and **Remove from Konspecter…**, which asks first and leaves the files where
-they are.
+**Add folder…** and **Disconnect…**, which asks first and leaves the files where they are.
 
 **Settings → Library** lists your folders with the date each was added. From there you can
-show a folder in your file manager, give it an alias (shown instead of its name), or remove
-it. Removing a folder only disconnects Konspecter from it: its files and folders stay where
-they are, and its conspects stay on your other devices. Any folder can be removed, the
-default one too, and added again later.
+show a folder in your file manager, give it an alias (shown instead of its name), or
+disconnect it. Disconnecting a folder deletes no file: its files and folders stay where they
+are. Since your folders are the same on every device, the folder is disconnected on all of
+them: your other computers keep its files, and the browser and your phone no longer show its
+conspects. Any folder can be disconnected, the default one too, and added again later.
 
 Sync covers every folder, and your folders look the same on every device. A new conspect goes
 into the folder of the conspect you have open, or Konspecter asks each time (**Settings → New
@@ -174,8 +174,11 @@ conspects**). A conspect from another computer goes into your folder of the same
 alias, or its own name); if this computer has none, Konspecter makes one in your home folder,
 `Konspecter Work` for a folder named Work, and connects it. Give a folder another alias and its
 conspects move to a folder of that name on your other computers too. In the browser and on
-your phone, the sidebar shows the same folders as roots, sorted by name, with conspects from
-before folders synced under **Not in a folder** until they are next edited on a computer.
+your phone, the sidebar shows the same folders as roots, sorted by name. A conspect from before
+folders synced is filed in its folder the next time a computer syncs. Press and hold a folder's
+root there (or right-click it) for **New conspect here** and **Disconnect…**, which disconnects
+the folder on every device: computers keep its files, but if no computer has the folder, its
+conspects are gone.
 
 Make the desktop window narrow and the sidebar steps aside; make it wide again and the sidebar
 comes back. If you hid the sidebar yourself, it stays hidden at any width.

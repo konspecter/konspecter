@@ -31,7 +31,11 @@ On the desktop the notes are files, synced through `FolderSync` instead of `Note
 - Notes arrive and leave as envelopes (`content`); a write under any key but the current
   one is refused (`409 encryption_required` / `key_mismatch`). A note may carry the name of
   its library folder (`folder`), an envelope too; a write without one keeps it
-  ([ADR-031](decisions/ADR-031-synced-folders.md)).
+  ([ADR-031](decisions/ADR-031-synced-folders.md)). A deletion may name the folder the note
+  leaves with (`leftFolder` on the sync entry): its folder was disconnected, and the devices
+  that pull it disconnect theirs ([ADR-032](decisions/ADR-032-folder-disconnect-everywhere.md)).
+  The web and phones drop such a note like any deleted one; `NoteStore.disconnectFolder`
+  disconnects a folder there.
 - Pushes use the note endpoints with `base_revision`. A stale base gets `409` with the
   current version, and so does creating an id that exists (see [server](server.md)). An
   update at a deleted note's revision restores it.
@@ -189,7 +193,7 @@ FolderLibrary (folders of files) ⇄ FolderSync (links in IndexedDB `links`) ⇄
 ```
 
 - **Links** (schema v6), one per file, keyed by note id: `{ noteId, path, baseRevision,
-syncedHash, blocked }`. `path` is the file's id in the library (`<folder id>/<path>`), null
+syncedHash, folder, leftFolder?, blocked }`. `path` is the file's id in the library (`<folder id>/<path>`), null
   while a deletion is queued; `syncedHash` is the SHA-256 of the text last pushed or pulled.
   The `folderSync` record in `meta` lists the folders synced so far and whether one is being
   adopted.
@@ -202,13 +206,17 @@ syncedHash, blocked }`. `path` is the file's id in the library (`<folder id>/<pa
 - **Folders sync by name** ([ADR-031](decisions/ADR-031-synced-folders.md)). Each link keeps
   the folder name the server has (`folder`). A push names the file's folder (its alias, else
   its own name); a link whose file is in a folder of another name is pending, so a new alias
-  re-uploads its folder's notes. A link the server files nowhere is pending for its folder
-  only outside the first folder: notes from other devices landed in the first one before
-  folders synced. A pulled note goes into the open folder of its name
+  re-uploads its folder's notes. A link the server files nowhere is pending too, the first
+  folder's included ([ADR-032](decisions/ADR-032-folder-disconnect-everywhere.md)). A pulled note goes into the open folder of its name
   (`FolderLibrary.folderFor`), which is made and connected when there is none
   (`Konspecter <name>` in the home folder, native `folder_create_synced`); a note in another
   folder moves there (`moveTo`). Without a name it goes into the first folder.
-- **Dormant links:** a link into a folder that is not open (removed, not found, or its files
+- **Disconnecting** (`FolderSync.disconnect`, from Remove or from a pulled deletion that names
+  the folder a file is in): the folder's synced links become queued deletions that name the
+  folder (`leftFolder`), the others are forgotten, and `FolderLibrary.disconnect` takes the
+  folder off the list without a restart. No file is touched. A pulled deletion naming another
+  folder than the file's (moved meanwhile) leaves the file as a new note of its folder.
+- **Dormant links:** a link into a folder that is not open (not found, or its files
   unreadable when the app started) is left
   out of the sync entries and answers every pull with "unchanged", deletions included. The
   folder's notes stay as they are on the server and on other devices; connected again, it

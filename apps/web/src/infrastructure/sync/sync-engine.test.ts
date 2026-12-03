@@ -293,7 +293,7 @@ describe("SyncEngine", () => {
     const a = await device(server);
     await a.store.put(createNote("# Draft", date, "n1"));
     await connected(a.engine, config);
-    server.remove("n1");
+    await server.remove("n1");
     await edit(a, "n1", "# Draft\n\nmore work", minutesLater(1));
 
     await a.engine.syncNow();

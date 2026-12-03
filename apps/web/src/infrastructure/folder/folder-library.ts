@@ -12,6 +12,8 @@ import type { FolderStore } from "./folder-store";
 /** What the native side does for the list of folders. */
 export type FolderListNative = {
   setAlias(folder: string, alias: string | null): Promise<void>;
+  /** Takes a folder off the list; its files stay where they are. */
+  remove(folder: string): Promise<void>;
   /**
    * Makes a folder for a synced folder's name, which no connected folder has
    * here, and connects it under that name (ADR-031). Absent: none is made.
@@ -135,6 +137,25 @@ export class FolderLibrary implements NoteRepository {
     const moved = prefixed(folder, await this.#store(folder).receive(null, note.markdown));
     await this.remove(id);
     return moved;
+  }
+
+  /**
+   * Disconnects a folder here, without a restart (ADR-032): it leaves the
+   * list and the tree, its files stay where they are, and each of its notes
+   * is told as gone.
+   */
+  async disconnect(folder: string): Promise<void> {
+    const notes =
+      (await this.#stores
+        .get(folder)
+        ?.list()
+        .catch(() => [])) ?? [];
+    await this.#native.remove(folder);
+    this.#folders = this.#folders.filter((f) => f.id !== folder);
+    this.#stores.delete(folder);
+    this.#failing.delete(folder);
+    this.#tellFolders();
+    for (const note of notes) this.#changed(folder, { noteId: note.id, source: "remote" });
   }
 
   /** Called when the folders change (an alias). Returns a function that stops it. */

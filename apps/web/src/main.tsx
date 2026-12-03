@@ -154,6 +154,7 @@ try {
         })),
         {
           setAlias: setFolderAlias,
+          remove: removeFolder,
           // A synced folder this device has none of is made and connected (ADR-031).
           async create(name) {
             const folder = await createSyncedFolder(name);
@@ -186,9 +187,11 @@ try {
           await flushBeforeClosing();
           if (await addFolder()) window.location.reload();
         },
+        // Disconnected from every device: its notes leave sync, its files stay (ADR-032).
         async remove(folder) {
           await flushBeforeClosing();
-          await removeFolder(folder);
+          if (folderSync) await folderSync.disconnect(folder);
+          else await removeFolder(folder);
           window.location.reload();
         },
         setAlias: (folder, alias) => folderLibrary.setAlias(folder, alias),
