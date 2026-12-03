@@ -153,8 +153,13 @@ They can be opened alongside the tools you already use — VS Code, Vim, Git, ot
 Keep a personal folder, a work folder and a Git repository of notes side by side. Add a
 folder with the folder-with-a-plus button next to Settings in the sidebar, or in
 **Settings → Library → Add folder…**. With more than one, each folder is a root of the
-sidebar's tree, holding its own tags and conspects; fold the ones you don't need, or
-right-click one to show it in Finder, Explorer or Files.
+sidebar's tree, holding its own tags and conspects; fold the ones you don't need.
+
+Right-click a folder's root (or press the menu key on it) for everything you can do with it:
+**New conspect here**, **Show in Finder** (Explorer, Files), **Alias…**, **Ignored files…**
+(its `.konspecterignore`), **Reformat…** (move its conspects into their tags' folders),
+**Add folder…** and **Remove from Konspecter…**, which asks first and leaves the files where
+they are.
 
 **Settings → Library** lists your folders with the date each was added. From there you can
 show a folder in your file manager, give it an alias (shown instead of its name), or remove

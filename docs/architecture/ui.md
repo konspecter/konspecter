@@ -28,7 +28,9 @@ The interface speaks English and Russian ([i18n](i18n.md)). The account site sha
   outline, see [Headings in the tree](#headings-in-the-tree)). With several desktop folders
   ([ADR-030](decisions/ADR-030-multiple-library-folders.md)), each is a root of the tree
   (`FolderRoot`): its alias or name, folding on a click or ←/→, holding that folder's tags
-  and untagged notes; its context menu shows the folder in Finder, Explorer or Files. The
+  and untagged notes; its context menu (`FolderActions.tsx`) has every operation on the
+  folder: a new note in it, show it in Finder, Explorer or Files, its alias, its ignore
+  rules, reformat it, add a folder, remove it. The
   folded roots are remembered per device (`konspecter.sidebar.roots`). With one folder the
   tree has no root; recent notes, those created or edited in the last 7 days (`recentNotes`; "No activity in 7
   days" when there are none), most recently edited first, with the open

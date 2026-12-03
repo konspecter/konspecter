@@ -34,8 +34,8 @@ import {
   SidebarIcon,
 } from "@konspecter/ui/icons";
 import { folderLabel, type LibraryControls, type LibraryFolder } from "../app/library";
-import { reportError } from "../app/errors";
-import { addFolderRefusal, revealFolderLabel } from "./LibraryFolders";
+import { addFolderRefusal } from "./LibraryFolders";
+import { FolderActionDialog, folderMenuItems, type FolderAction } from "./FolderActions";
 import { useLibraryFolders } from "../hooks/use-library-folders";
 import type { NewNoteState } from "./new-note";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -283,17 +283,32 @@ export const Sidebar = memo(function Sidebar({
   const [addError, setAddError] = useState<unknown>(null);
   const addErrorText = useErrorMessage(addError);
   const addRefusal = addFolderRefusal(addError);
+  const navigate = useNavigate();
+  /** A folder's menu item that asked for a dialog, and the folder. */
+  const [folderAction, setFolderAction] = useState<{
+    folder: LibraryFolder;
+    action: FolderAction;
+  } | null>(null);
   const menuItems = (target: RowMenu): ContextMenuItem[] => {
     const { folderId } = target;
-    if (folderId !== null && folderLibrary) {
-      return [
-        {
-          label: revealFolderLabel(),
-          onSelect: () => {
-            folderLibrary.reveal(folderId).catch(reportError);
-          },
+    const folder =
+      folderId === null
+        ? undefined
+        : folderLibrary?.folders.getSnapshot().find((f) => f.id === folderId);
+    if (folder && folderLibrary) {
+      return folderMenuItems(folder, folderLibrary, {
+        newNote: () => {
+          onNavigate();
+          const state: NewNoteState = { folder: folder.id, folderChosen: true };
+          void navigate("/conspects/new", { state });
         },
-      ];
+        ask: (action) => {
+          setFolderAction({ folder, action });
+        },
+        fail: (error) => {
+          setAddError(error);
+        },
+      });
     }
     const items: ContextMenuItem[] = [
       {
@@ -458,6 +473,17 @@ export const Sidebar = memo(function Sidebar({
           onClose={() => {
             setMenu(null);
           }}
+        />
+      )}
+      {folderAction && folderLibrary && (
+        <FolderActionDialog
+          library={folderLibrary}
+          folder={folderAction.folder}
+          action={folderAction.action}
+          onDone={() => {
+            setFolderAction(null);
+          }}
+          onError={setAddError}
         />
       )}
       {confirming && (

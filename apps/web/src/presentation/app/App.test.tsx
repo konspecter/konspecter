@@ -3018,6 +3018,88 @@ describe("several folders", () => {
     expect(reveal).toHaveBeenCalledWith("b");
   });
 
+  it("offers every folder operation in a root's context menu", async () => {
+    const { add, remove, show } = await twoFolders();
+    show();
+    const openMenu = async () => {
+      const workRoot = await within(tree()).findByRole("button", { name: /^Work/ });
+      await userEvent.pointer({ keys: "[MouseRight]", target: workRoot });
+      return screen.getByRole("menu");
+    };
+
+    expect(
+      within(await openMenu())
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "New conspect here",
+      expect.stringMatching(/^Show in /),
+      "Alias…",
+      "Ignored files…",
+      "Reformat…",
+      "Add folder…",
+      "Remove from Konspecter…",
+    ]);
+    await userEvent.keyboard("{Escape}");
+
+    // The alias names the root.
+    await userEvent.click(within(await openMenu()).getByRole("menuitem", { name: "Alias…" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Alias" }), "Job{Enter}");
+    expect(await within(tree()).findByRole("button", { name: "Job" })).toBeInTheDocument();
+
+    // The folder's ignore rules, saved to its file.
+    const jobMenu = async () => {
+      await userEvent.pointer({
+        keys: "[MouseRight]",
+        target: within(tree()).getByRole("button", { name: "Job" }),
+      });
+      return screen.getByRole("menu");
+    };
+    await userEvent.click(
+      within(await jobMenu()).getByRole("menuitem", { name: "Ignored files…" }),
+    );
+    const rules = await screen.findByRole("textbox", { name: /^Rules/ });
+    expect(rules).toHaveValue(DEFAULT_IGNORE);
+    await userEvent.type(rules, "drafts/");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    // Nothing to reformat: it says so.
+    await userEvent.click(within(await jobMenu()).getByRole("menuitem", { name: "Reformat…" }));
+    expect(await screen.findByRole("dialog", { name: "Job" })).toHaveTextContent(
+      "Every conspect with tags is in its tags' folder already.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    await userEvent.click(within(await jobMenu()).getByRole("menuitem", { name: "Add folder…" }));
+    expect(add).toHaveBeenCalledTimes(1);
+
+    // Removing asks first.
+    await userEvent.click(
+      within(await jobMenu()).getByRole("menuitem", { name: "Remove from Konspecter…" }),
+    );
+    await userEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }),
+    );
+    expect(remove).toHaveBeenCalledWith("b");
+  });
+
+  it("makes a new conspect in the folder whose menu asked for it", async () => {
+    const { library, show } = await twoFolders();
+    show();
+
+    const workRoot = await within(tree()).findByRole("button", { name: "Work" });
+    await userEvent.pointer({ keys: "[MouseRight]", target: workRoot });
+    await userEvent.click(screen.getByRole("menuitem", { name: "New conspect here" }));
+    await userEvent.type(await textEditor(), "Standup");
+    await waitFor(async () => {
+      const notes = await library.list();
+      expect(notes.find((note) => note.markdown.includes("Standup"))?.id).toMatch(/^b\//);
+    });
+  });
+
   it("adds a folder from the sidebar, and says why one was refused", async () => {
     const { add, show } = await twoFolders();
     show();
