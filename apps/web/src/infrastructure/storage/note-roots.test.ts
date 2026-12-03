@@ -23,8 +23,6 @@ describe("NoteStore folders", () => {
     expect((await mustGet(store, note.id)).folder).toBe("Work");
     await store.put(createNote("# Plain", date, "plain"));
     expect((await mustGet(store, "plain")).folder).toBeUndefined();
-    // With one folder name only, a new note goes into it.
-    expect((await store.create("# Next", date)).folder).toBe("Work");
 
     expect((await store.folderTags("Work")).map((count) => count.tag.name)).toEqual(["lang"]);
     expect(await store.folderTags(null)).toEqual([]);
@@ -129,6 +127,19 @@ describe("NoteRoots", () => {
     await store.delete(java.id);
     await vi.waitFor(() => {
       expect(rootNames(roots)).toEqual([]);
+    });
+  });
+
+  it("names the only folder the notes are filed in, and none with several", async () => {
+    const store = await newStore();
+    await store.create("# Go", date, { folder: "Work" });
+    await store.create("# Loose", date);
+    const roots = await NoteRoots.open(store);
+    expect(roots.soleFolder()).toBe("Work");
+
+    await store.create("# Plans", date, { folder: "Plans" });
+    await vi.waitFor(() => {
+      expect(roots.soleFolder()).toBeNull();
     });
   });
 

@@ -243,7 +243,10 @@ export function Layout({
       newNoteState(
         activeTag,
         location.state,
-        currentNoteId === null ? null : (roots?.folderOf(currentNoteId) ?? null),
+        // The open note's folder; else, on the web and phones, the only one (ADR-032).
+        (currentNoteId === null ? undefined : roots?.folderOf(currentNoteId)) ??
+          roots?.soleFolder?.() ??
+          null,
       ),
     [activeTag, location.state, currentNoteId, roots],
   );

@@ -33,6 +33,12 @@ export type FolderRoots = {
    * through its library controls.)
    */
   readonly disconnect?: (folder: string) => Promise<number>;
+  /**
+   * Web and mobile: the only folder the notes are filed in, null for none or
+   * several. A new note with no folder chosen goes there, so it is in the same
+   * folder on every device (ADR-032).
+   */
+  readonly soleFolder?: () => string | null;
 };
 
 /** Folder names in the order people read them, case and accents aside; then exactly. */

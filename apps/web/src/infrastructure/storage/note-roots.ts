@@ -20,6 +20,7 @@ export class NoteRoots implements FolderRoots {
   /** Every note's folder, by note id; "" for none. */
   readonly #folders = new Map<string, string>();
   #snapshot: readonly RootFolder[] = NONE;
+  #sole: string | null = null;
   readonly #listeners = new Set<() => void>();
 
   private constructor(store: NoteStore) {
@@ -52,6 +53,8 @@ export class NoteRoots implements FolderRoots {
     return this.#store.folderTags(folder === NO_FOLDER ? null : folder);
   }
 
+  readonly soleFolder = (): string | null => this.#sole;
+
   readonly disconnect = (folder: string): Promise<number> => this.#store.disconnectFolder(folder);
 
   async #changed(noteId: string): Promise<void> {
@@ -65,6 +68,7 @@ export class NoteRoots implements FolderRoots {
   #publish(): void {
     const names = new Set(this.#folders.values());
     const unfiled = names.delete(NO_FOLDER);
+    this.#sole = names.size === 1 ? ([...names][0] ?? null) : null;
     const roots: RootFolder[] =
       names.size < 2
         ? []
