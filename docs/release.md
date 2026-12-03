@@ -48,6 +48,9 @@
    pre-release), and points the images' `X.Y` and `latest` tags at `X.Y.Z`
    (`images-latest.yml`; not for a pre-release). A failed build leaves the draft: run the
    failed jobs again, or fix and publish it by hand, which moves `X.Y` and `latest` too.
+   Every job adds its files to the draft by the id the first job gave it, never by the tag
+   (`scripts/release-assets.sh`), so running all the jobs again makes a new draft: delete
+   the old one.
 5. **Deploying it** (optional). With the repository variable `DEPLOY_REPOSITORY` (an
    `owner/name`) and the secret `DEPLOY_TOKEN` (a fine-grained token that may write that
    repository's contents), a published release, not a pre-release, ends with a

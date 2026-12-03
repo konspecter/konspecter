@@ -15,17 +15,23 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    outputs:
+      release-id: ${{ steps.draft.outputs.id }}
     steps:
       - uses: actions/checkout@v7
       - run: node scripts/check-versions.mjs "${GITHUB_REF_NAME}"
       # The draft's notes are the version's CHANGELOG.md section. Created here, before
-      # every build, so the jobs below only add their files to it.
+      # every build, and the jobs below add their files to it by its id, never by the tag
+      # (scripts/release-assets.sh says why).
       - run: node scripts/release-notes.mjs "${GITHUB_REF_NAME}" > release-notes.md
-      - uses: softprops/action-gh-release@v2
-        with:
-          draft: true
-          name: Konspecter ${{ github.ref_name }}
-          body_path: release-notes.md
+      - id: draft
+        run: |
+          id=$(gh api --method POST "repos/${GH_REPO}/releases" -f tag_name="${GITHUB_REF_NAME}" \
+            -f name="Konspecter ${GITHUB_REF_NAME}" -F body=@release-notes.md -F draft=true --jq .id)
+          echo "id=${id}" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
 
   web:
     needs: check
@@ -40,10 +46,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @konspecter/web build
       - run: cd apps/web/dist && zip -r "../../../konspecter-web-${GITHUB_REF_NAME}.zip" .
-      - uses: softprops/action-gh-release@v2
-        with:
-          draft: true
-          files: konspecter-web-*.zip
+      - run: scripts/release-assets.sh upload "${RELEASE_ID}" konspecter-web-*.zip
+        env:
+          RELEASE_ID: ${{ needs.check.outputs.release-id }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
 
   site:
     needs: check
@@ -63,10 +70,11 @@ jobs:
           pnpm --filter @konspecter/site deploy --legacy --prod "out/${name}"
           cp -r apps/site/build "out/${name}/build"
           tar -czf "${name}.tar.gz" -C out "${name}"
-      - uses: softprops/action-gh-release@v2
-        with:
-          draft: true
-          files: konspecter-site-*.tar.gz
+      - run: scripts/release-assets.sh upload "${RELEASE_ID}" konspecter-site-*.tar.gz
+        env:
+          RELEASE_ID: ${{ needs.check.outputs.release-id }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
 
   server:
     needs: check
@@ -89,10 +97,11 @@ jobs:
           tar -czf "../../${name}.tar.gz" -C out server
         env:
           TARGET: ${{ matrix.target }}
-      - uses: softprops/action-gh-release@v2
-        with:
-          draft: true
-          files: konspecter-server-*.tar.gz
+      - run: scripts/release-assets.sh upload "${RELEASE_ID}" konspecter-server-*.tar.gz
+        env:
+          RELEASE_ID: ${{ needs.check.outputs.release-id }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
 
   images:
     needs: check
@@ -149,10 +158,11 @@ jobs:
           tar -czf "${name}.tar.gz" -C out "${name}"
         env:
           OWNER: ${{ github.repository_owner }}
-      - uses: softprops/action-gh-release@v2
-        with:
-          draft: true
-          files: konspecter-deploy-*.tar.gz
+      - run: scripts/release-assets.sh upload "${RELEASE_ID}" konspecter-deploy-*.tar.gz
+        env:
+          RELEASE_ID: ${{ needs.check.outputs.release-id }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
 
   desktop:
     needs: check
@@ -213,9 +223,7 @@ jobs:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
           args: ${{ matrix.args }}
-          tagName: ${{ github.ref_name }}
-          releaseName: Konspecter ${{ github.ref_name }}
-          releaseDraft: true
+          releaseId: ${{ needs.check.outputs.release-id }}
 
   android:
     needs: check
@@ -253,44 +261,43 @@ jobs:
           apk=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$apk"
           cp "$apk" "konspecter-${GITHUB_REF_NAME}.apk"
-      - uses: softprops/action-gh-release@v2
-        with:
-          draft: true
-          files: konspecter-*.apk
+      - run: scripts/release-assets.sh upload "${RELEASE_ID}" konspecter-*.apk
+        env:
+          RELEASE_ID: ${{ needs.check.outputs.release-id }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
 
   # A failed build leaves the draft, to be fixed or published by hand.
   publish:
-    needs: [web, site, server, images, deploy, desktop, android]
+    needs: [check, web, site, server, images, deploy, desktop, android]
     runs-on: ubuntu-latest
+    env:
+      RELEASE_ID: ${{ needs.check.outputs.release-id }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v7
       # The downloads again under names without the version, added while the release is
       # a draft: releases/latest/download/<name> then always serves the newest release's
       # (KONSPECTER_DOWNLOAD_*_URL in deploy/.env.example).
       - run: |
           version=${GITHUB_REF_NAME#v}
-          mkdir stable && cd stable
-          gh release download "$GITHUB_REF_NAME" \
-            -p "Konspecter_${version}_aarch64.dmg" -p "Konspecter_${version}_x64.dmg" \
-            -p "Konspecter_${version}_x64-setup.exe" -p "Konspecter_${version}_amd64.AppImage" \
-            -p "konspecter-${GITHUB_REF_NAME}.apk"
-          mv "Konspecter_${version}_aarch64.dmg" Konspecter-macos-arm64.dmg
-          mv "Konspecter_${version}_x64.dmg" Konspecter-macos-x64.dmg
-          mv "Konspecter_${version}_x64-setup.exe" Konspecter-windows-x64-setup.exe
-          mv "Konspecter_${version}_amd64.AppImage" Konspecter-linux-x64.AppImage
-          mv "konspecter-${GITHUB_REF_NAME}.apk" Konspecter-android.apk
-          gh release upload "$GITHUB_REF_NAME" ./* --clobber
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
+          mkdir stable
+          while read -r name stable; do
+            scripts/release-assets.sh download "${RELEASE_ID}" "${name}" "stable/${stable}"
+          done <<END
+          Konspecter_${version}_aarch64.dmg Konspecter-macos-arm64.dmg
+          Konspecter_${version}_x64.dmg Konspecter-macos-x64.dmg
+          Konspecter_${version}_x64-setup.exe Konspecter-windows-x64-setup.exe
+          Konspecter_${version}_amd64.AppImage Konspecter-linux-x64.AppImage
+          konspecter-${GITHUB_REF_NAME}.apk Konspecter-android.apk
+          END
+          scripts/release-assets.sh upload "${RELEASE_ID}" stable/*
       - run: |
-          if [ "${GITHUB_REF_NAME#*-}" != "${GITHUB_REF_NAME}" ]; then
-            gh release edit "${GITHUB_REF_NAME}" --draft=false --prerelease
-          else
-            gh release edit "${GITHUB_REF_NAME}" --draft=false
-          fi
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
+          prerelease=false
+          if [ "${GITHUB_REF_NAME#*-}" != "${GITHUB_REF_NAME}" ]; then prerelease=true; fi
+          gh api --method PATCH "repos/${GH_REPO}/releases/${RELEASE_ID}" \
+            -F draft=false -F prerelease="${prerelease}" > /dev/null
 
   # A release published with GITHUB_TOKEN starts no workflow of its own, so
   # images-latest.yml runs from here.
