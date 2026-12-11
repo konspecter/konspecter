@@ -26,6 +26,9 @@ from the notes ([ADR-002](decisions/ADR-002-markdown-source-of-truth.md)).
 - Spoilers (`||text||`, [ADR-033](decisions/ADR-033-spoilers.md)) are indexed and found, and
   blurred in snippets and list excerpts: plain text marks them with U+E000 and U+E001, which the
   index splits words at.
+- Secret notes ([ADR-034](decisions/ADR-034-secrets.md)) are indexed and found like any note,
+  also when Settings hides them in navigation; their results show the title and a "Secret" mark
+  instead of the snippet.
 - Code is indexed, so identifiers like `ConcurrentHashMap` are searchable. Notes with invalid
   frontmatter are indexed by their raw text so they can still be found.
 

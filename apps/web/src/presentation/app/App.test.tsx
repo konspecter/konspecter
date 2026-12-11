@@ -6,6 +6,7 @@ import { frontmatterTags, parseDocument } from "../../domain/document/document";
 import { parseQuery } from "../../domain/search/query";
 import { DEFAULT_SETTINGS, type Settings } from "../../domain/settings/settings";
 import { DEFAULT_IGNORE } from "../../domain/note/ignore";
+import { hashPin, pinMatches, type Secrets } from "../../domain/secret/secrets";
 import { createNote, type Note } from "../../domain/note/note";
 import { openNoteStore, type NoteStore } from "../../infrastructure/storage/note-store";
 import { NoteRoots } from "../../infrastructure/storage/note-roots";
@@ -2018,6 +2019,157 @@ describe("search", () => {
     expect(link(first)).toHaveFocus();
     await userEvent.tab({ shift: true });
     expect(searchBox()).toHaveFocus();
+  });
+});
+
+describe("secrets", () => {
+  async function secretSettings(secrets: Partial<Secrets> = {}): Promise<Settings> {
+    return {
+      ...DEFAULT_SETTINGS,
+      secrets: { tags: ["secret"], hidden: false, pin: await hashPin("1234"), ...secrets },
+    };
+  }
+
+  async function storeWithSecret() {
+    const store = await newStore();
+    await store.put(createNote("# Diary\n\nMy words #Secret", daysAgo(1), "diary"));
+    await store.put(createNote("# Plans\n\nOpen words #work", daysAgo(2), "plans"));
+    return store;
+  }
+
+  it("shows a secret conspect only after its PIN, and locks it again once left", async () => {
+    const store = await storeWithSecret();
+    renderApp(store, "/conspects/diary", await secretSettings());
+
+    expect(await screen.findByRole("heading", { name: "Secret conspect" })).toBeInTheDocument();
+    expect(screen.queryByText(/My words/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Conspect text" })).not.toBeInTheDocument();
+
+    const pin = screen.getByLabelText("PIN");
+    expect(pin).toHaveFocus();
+    await userEvent.type(pin, "1111");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Wrong PIN");
+    expect(pin).toHaveValue("");
+
+    await userEvent.type(pin, "12a34");
+    expect(await textEditor()).toHaveTextContent("My words");
+
+    await userEvent.click(within(sidebar()).getByRole("link", { name: "Plans" }));
+    expect(await textEditor()).toHaveTextContent("Open words");
+    await userEvent.click(within(sidebar()).getByRole("link", { name: "Diary" }));
+    expect(await screen.findByRole("heading", { name: "Secret conspect" })).toBeInTheDocument();
+  });
+
+  it("does nothing without a PIN", async () => {
+    renderApp(await storeWithSecret(), "/conspects/diary", await secretSettings({ pin: null }));
+    expect(await textEditor()).toHaveTextContent("My words");
+  });
+
+  it("lists a secret conspect by its title, without its text", async () => {
+    renderApp(await storeWithSecret(), "/", await secretSettings());
+
+    await waitFor(async () => {
+      expect(await listTitles()).toEqual(["Diary", "Plans"]);
+    });
+    const list = await noteList();
+    expect(within(list).getByText("Secret")).toHaveClass("secret-mark");
+    expect(within(list).queryByText(/My words/)).not.toBeInTheDocument();
+    expect(within(list).getByText(/Open words/)).toBeInTheDocument();
+
+    cleanup();
+    renderApp(await storeWithSecret(), "/?q=words", await secretSettings());
+    await waitFor(async () => {
+      expect(await listTitles()).toEqual(["Diary", "Plans"]);
+    });
+    expect(within(await noteList()).queryByText(/My/)).not.toBeInTheDocument();
+  });
+
+  it("leaves the secrets out of navigation when hidden, a search still finding them", async () => {
+    renderApp(await storeWithSecret(), "/", await secretSettings({ hidden: true }));
+
+    await waitFor(async () => {
+      expect(await listTitles()).toEqual(["Plans"]);
+    });
+    expect(recentTitles()).toEqual(["Plans"]);
+    const tree = await within(sidebar()).findByRole("navigation", { name: "Tags" });
+    await waitFor(() => {
+      expect(within(tree).getByRole("link", { name: "Work" })).toBeInTheDocument();
+    });
+    expect(within(tree).queryByRole("link", { name: "Secret" })).not.toBeInTheDocument();
+
+    cleanup();
+    renderApp(await storeWithSecret(), "/?q=%23secret", await secretSettings({ hidden: true }));
+    await waitFor(async () => {
+      expect(await listTitles()).toEqual(["Diary"]);
+    });
+  });
+
+  it("sets a PIN in Settings, then opens the secret tags with it", async () => {
+    const store = await newStore();
+    render(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <App store={store} saveSettings={(next) => store.saveSettings(next)} />
+      </MemoryRouter>,
+    );
+    const group = screen.getByRole("region", { name: "Secrets" });
+    expect(within(group).queryByRole("textbox", { name: "Secret tag" })).not.toBeInTheDocument();
+
+    await userEvent.type(within(group).getByLabelText("New PIN"), "1234");
+    await userEvent.type(within(group).getByLabelText("Repeat"), "4321");
+    await userEvent.click(within(group).getByRole("button", { name: "Set PIN" }));
+    expect(within(group).getByRole("alert")).toHaveTextContent("The two PINs differ.");
+    await userEvent.clear(within(group).getByLabelText("Repeat"));
+    await userEvent.type(within(group).getByLabelText("Repeat"), "1234");
+    await userEvent.click(within(group).getByRole("button", { name: "Set PIN" }));
+
+    const tag = await within(group).findByRole("textbox", { name: "Secret tag" });
+    await userEvent.type(tag, "two#tags{Enter}");
+    expect(within(group).getByRole("alert")).toHaveTextContent("Write one tag");
+    await userEvent.clear(tag);
+    await userEvent.type(tag, "#Secret{Enter}");
+    await userEvent.click(within(group).getByRole("checkbox", { name: "Hide in navigation" }));
+    expect(within(group).getByRole("list", { name: "Secret tags" })).toHaveTextContent("#secret");
+
+    await waitFor(async () => {
+      const saved = (await store.loadSettings()).secrets;
+      expect(saved).toMatchObject({ tags: ["secret"], hidden: true });
+    });
+    const { pin } = (await store.loadSettings()).secrets;
+    expect(pin && (await pinMatches("1234", pin))).toBe(true);
+
+    // Folded again, the tags open only with the PIN.
+    await userEvent.click(within(group).getByRole("button", { name: "Fold" }));
+    expect(within(group).queryByRole("list", { name: "Secret tags" })).not.toBeInTheDocument();
+    await userEvent.type(within(group).getByLabelText("PIN"), "1234");
+    expect(await within(group).findByRole("list", { name: "Secret tags" })).toBeInTheDocument();
+  });
+
+  it("changes the PIN only with the current one", async () => {
+    const store = await newStore();
+    const settings = await secretSettings();
+    render(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <App
+          store={store}
+          initialSettings={settings}
+          saveSettings={(next) => store.saveSettings(next)}
+        />
+      </MemoryRouter>,
+    );
+    const group = screen.getByRole("region", { name: "Secrets" });
+    await userEvent.type(within(group).getByLabelText("PIN"), "1234");
+    const current = await within(group).findByLabelText("Current PIN");
+    await userEvent.type(current, "0000");
+    await userEvent.type(within(group).getByLabelText("New PIN"), "5678");
+    await userEvent.type(within(group).getByLabelText("Repeat"), "5678");
+    await userEvent.click(within(group).getByRole("button", { name: "Change PIN" }));
+    expect(await within(group).findByRole("alert")).toHaveTextContent("not the current PIN");
+
+    await userEvent.type(current, "1234");
+    await userEvent.click(within(group).getByRole("button", { name: "Change PIN" }));
+    expect(await within(group).findByRole("status")).toHaveTextContent("The PIN is saved.");
+    const { pin } = (await store.loadSettings()).secrets;
+    expect(pin && (await pinMatches("5678", pin))).toBe(true);
   });
 });
 

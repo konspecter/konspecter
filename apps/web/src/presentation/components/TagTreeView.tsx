@@ -24,6 +24,7 @@ import {
 import { isMac } from "../app/shortcuts";
 import { headingPath } from "./note-heading";
 import { summaryTitle } from "./note-title";
+import { isSecret, useSecrets } from "./secrets";
 import { t, tn } from "../i18n/i18n";
 
 type TagTreeViewProps = {
@@ -371,9 +372,11 @@ export const TreeDocument = memo(function TreeDocument({
   /** ← in a folder goes to the folder's name. */
   onKeyDown?: (event: KeyboardEvent) => void;
 }) {
+  // A secret note's headings are its text: they stay behind its PIN (ADR-034).
+  const secret = isSecret(useSecrets(), note.tags);
   const outline = useMemo(
-    () => (headings ? outlineTree(note.headings) : []),
-    [headings, note.headings],
+    () => (headings && !secret ? outlineTree(note.headings) : []),
+    [headings, secret, note.headings],
   );
   if (outline.length > 0) {
     return (

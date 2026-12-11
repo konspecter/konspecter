@@ -31,6 +31,7 @@ import { LibraryFolders } from "../components/LibraryFolders";
 import { BackupRecovery } from "../components/BackupRecovery";
 import { ShortcutList } from "../components/ShortcutsDialog";
 import { FactoryResetSettings } from "../components/FactoryResetSettings";
+import { SecretSettings } from "../components/SecretSettings";
 import type { NoteRepository } from "../../application/notes/note-repository";
 import type { FactoryReset } from "../app/factory-reset";
 import type { LibraryControls } from "../app/library";
@@ -216,6 +217,12 @@ export function SettingsPage({
             onChange={(value) => {
               update("treeHeadings", value);
             }}
+          />
+        </Group>
+        <Group title={t("settings.group.secrets")}>
+          <SecretSettings
+            secrets={settings.secrets}
+            onSave={(secrets) => onChange({ ...settings, secrets })}
           />
         </Group>
         {saveErrorText !== null && (

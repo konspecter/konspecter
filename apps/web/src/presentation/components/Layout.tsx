@@ -4,6 +4,7 @@ import { parseQuery } from "../../domain/search/query";
 import type { EditorMode, TagNames, Theme, TreeHeadings } from "../../domain/settings/settings";
 import type { NoteCatalog } from "../../application/notes/note-catalog";
 import { pinsOf, recentWithPins } from "../../application/notes/note-pins";
+import { navigable, useSecrets } from "./secrets";
 import {
   noteOpened,
   startSwitch,
@@ -195,6 +196,8 @@ export function Layout({
   );
   // The library's tags, offered while one is typed in the search box or a note.
   const suggestTags = useMemo(() => tagSuggester(catalog), [catalog]);
+  // Recent's keys go through the notes Recent shows (ADR-034).
+  const secrets = useSecrets();
   useScrollbarGutter();
   // The app opens where it was last time.
   useEffect(() => {
@@ -319,7 +322,7 @@ export function Layout({
   const openRecent = (step: 1 | -1) => {
     const library = catalog.getSnapshot();
     if (library.status !== "ready") return;
-    const { pinned, recent } = recentWithPins(library.notes, new Date());
+    const { pinned, recent } = recentWithPins(navigable(secrets, library.notes), new Date());
     const id = recentStep(
       [...pinned.map(({ note }) => note.id), ...recent.map((note) => note.id)],
       currentNoteId,

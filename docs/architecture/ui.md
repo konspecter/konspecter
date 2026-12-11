@@ -394,6 +394,15 @@ goes to the row above it in the tree. On a Russian layout they are the keys that
 `.`: the physical key (`Backslash`, `Slash`) is what counts. Browsers keep `Ctrl+N` for themselves in ordinary tabs; it works in the
 desktop app and in the installed PWA, and `n` works everywhere.
 
+## Secrets
+
+Settings → Secrets ([ADR-034](decisions/ADR-034-secrets.md)) reaches every screen through
+`SecretsContext` (`components/secrets.ts`), made from `settings.secrets` in `App`. The note page
+renders `SecretLock` instead of the note session for a secret note until its PIN is typed
+(`NotePage`, per opening). The list masks a secret row's text and cover, `TreeDocument` drops
+its outline, and with _hide in navigation_ the sidebar's tree (`withoutSecrets`), Recent and its
+keys, and the unfiltered list leave secret notes out; search results keep them.
+
 ## Headings in the tree
 
 A note in the tag tree lists its headings, levels 1 to 3, as its outline: each heading under

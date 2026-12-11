@@ -1736,6 +1736,189 @@ kbd {
   z-index: 1;
 }
 
+/*
+ * A secret conspect before its PIN (ADR-034): the note is not rendered; pale
+ * red stamps fill its place in even, staggered rows: one SVG tile
+ * (`--secret-stamp`, SecretLock.tsx) repeated as the background of a layer
+ * turned once so they rise from bottom left to top right. Painted once and
+ * never blurred, so it costs next to nothing.
+ */
+.secret-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: calc(100dvh - 160px);
+  padding: 24px 16px;
+  overflow: hidden;
+  border-radius: 12px;
+  background-color: var(--color-sidebar);
+}
+
+/* Twice the cover's size each way, so the turned layer still covers its corners. */
+.secret-cover::before {
+  position: absolute;
+  inset: -50%;
+  background-image: var(--secret-stamp);
+  background-repeat: repeat;
+  content: "";
+  pointer-events: none;
+  transform: rotate(-28deg);
+}
+
+.secret-popup {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  width: min(20rem, 100%);
+  padding: 1.5rem 1.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-bg);
+  box-shadow: 0 8px 28px var(--color-shadow);
+  font-family: var(--font-ui);
+  text-align: center;
+}
+
+.secret-popup-title {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.secret-popup-hint {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.secret-popup-hint[role="alert"] {
+  color: var(--color-danger);
+}
+
+/* A PIN: four digits, hidden as typed, spaced like the boxes of a code. */
+.pin-field {
+  display: inline-grid;
+  gap: 0.2rem;
+  font-size: 13px;
+}
+
+.pin-label {
+  color: var(--color-muted);
+}
+
+.secret-popup .pin-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pin-input {
+  width: 6.5rem;
+  padding: 0.45rem 0.6rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--color-field);
+  color: var(--color-fg);
+  font: 600 18px / 1.2 var(--font-mono);
+  letter-spacing: 0.5em;
+  text-align: center;
+}
+
+.pin-input:focus {
+  outline: 2px solid var(--color-accent);
+  background: var(--color-field-focus);
+}
+
+.pin-input[aria-invalid="true"] {
+  outline: 2px solid var(--color-danger);
+}
+
+.pin-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+/* The list: a secret conspect shows its title, then this mark instead of its text. */
+.secret-mark {
+  color: var(--color-danger);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.secret-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.25rem 0 0.6rem;
+  padding: 0;
+  list-style: none;
+}
+
+.secret-tag {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+  padding: 0.15rem 0.2rem 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--color-field);
+  overflow-wrap: anywhere;
+}
+
+.secret-tag-remove {
+  padding: 0 5px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.secret-tag-remove:hover {
+  color: var(--color-danger);
+}
+
+.secret-tag-remove:focus-visible {
+  outline: 2px solid var(--color-accent);
+}
+
+.secret-tag-form {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 28rem;
+}
+
+.secret-tag-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--color-field);
+  color: var(--color-fg);
+  font: inherit;
+}
+
+.secret-tag-form input:focus {
+  outline: 2px solid var(--color-accent);
+  background: var(--color-field-focus);
+}
+
+.setting-checkbox {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
 .empty-state {
   margin: 2.5rem 0;
   color: var(--color-muted);

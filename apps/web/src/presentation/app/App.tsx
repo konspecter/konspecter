@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import {
   DEFAULT_SETTINGS,
@@ -13,6 +13,7 @@ import type { BackButton } from "../../infrastructure/mobile/mobile";
 import type { SyncEngine } from "../../infrastructure/sync/sync-engine";
 import { Layout } from "../components/Layout";
 import { ReformatPrompts } from "../components/ReformatPrompt";
+import { SecretsContext, secretView } from "../components/secrets";
 import { preloadEditor } from "../editors/LazyNoteEditor";
 import { preloadReader } from "../markdown/LazyMarkdownView";
 import { NotFoundPage } from "../pages/NotFoundPage";
@@ -149,6 +150,8 @@ export function App({
     [saveSettings, settings],
   );
 
+  const secrets = useMemo(() => secretView(settings.secrets), [settings.secrets]);
+
   const notePage = (
     <NotePage
       store={store}
@@ -163,7 +166,7 @@ export function App({
   // A new language renders everything again: labels are looked up when
   // rendering, and memoized parts would otherwise keep the old ones.
   return (
-    <>
+    <SecretsContext value={secrets}>
       {library && <ReformatPrompts library={library} />}
       <Routes key={settings.language}>
         <Route
@@ -220,7 +223,7 @@ export function App({
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
-    </>
+    </SecretsContext>
   );
 }
 

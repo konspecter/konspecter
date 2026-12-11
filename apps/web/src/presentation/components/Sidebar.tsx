@@ -15,6 +15,7 @@ import {
 } from "react";
 import { Link, useNavigate } from "react-router";
 import { tagTree, type TagNode } from "../../domain/tag/tags";
+import { navigable, navigableTree, secretIds, useSecrets } from "./secrets";
 import {
   notesInFolder,
   untaggedNotes,
@@ -252,7 +253,11 @@ export const Sidebar = memo(function Sidebar({
   detailsRef,
 }: SidebarProps) {
   const library = useSyncExternalStore(catalog.subscribe, catalog.getSnapshot);
-  const notes = library.status === "ready" ? library.notes : null;
+  const secrets = useSecrets();
+  const allNotes = library.status === "ready" ? library.notes : null;
+  // With the secrets hidden, their notes are found only by a search (ADR-034).
+  const notes = useMemo(() => allNotes && navigable(secrets, allNotes), [allNotes, secrets]);
+  const secretNotes = useMemo(() => secretIds(secrets, allNotes ?? []), [allNotes, secrets]);
   const untagged = useMemo(() => untaggedNotes(notes ?? []), [notes]);
   // Read again with every change to the notes, so the week moves on with them;
   // the pins, at its top, are the notes' own (`pin` in the frontmatter).
@@ -460,6 +465,7 @@ export const Sidebar = memo(function Sidebar({
           roots={roots}
           library={library}
           untagged={untagged}
+          secretNotes={secretNotes}
           activeTag={activeTag}
           currentNoteId={currentNoteId}
           tagNames={tagNames}
@@ -644,6 +650,8 @@ type SidebarTagsProps = {
   library: unknown;
   /** The notes without a tag, by title: at the tree's root. */
   untagged: readonly NoteSummary[];
+  /** The secret notes' ids: left out of the tree when the secrets are hidden. */
+  secretNotes: ReadonlySet<string>;
   activeTag: string | null;
   currentNoteId: string | null;
   tagNames: TagNames;
@@ -725,6 +733,7 @@ function FolderTree({
   parent,
   library,
   untagged,
+  secretNotes,
   activeTag,
   currentNoteId,
   tagNames,
@@ -744,11 +753,13 @@ function FolderTree({
     () => untagged.filter((note) => (roots.folderOf(note.id) ?? NO_FOLDER) === folder.id),
     [untagged, roots, folder.id],
   );
+  const secrets = useSecrets();
   useEffect(() => {
     let current = true;
     roots
       .tags(folder.id)
       .then((counts) => tagTree(counts, { capitalize: tagNames === "capitalized" }))
+      .then((next) => navigableTree(secrets, next, secretNotes))
       .then(
         (next) => {
           if (current) setTree(next);
@@ -758,7 +769,7 @@ function FolderTree({
     return () => {
       current = false;
     };
-  }, [roots, folder.id, library, tagNames]);
+  }, [roots, folder.id, library, tagNames, secrets, secretNotes]);
 
   if (tree === null) return null;
   return (
@@ -780,6 +791,7 @@ function SingleTree({
   store,
   library,
   untagged,
+  secretNotes,
   activeTag,
   currentNoteId,
   tagNames,
@@ -793,11 +805,13 @@ function SingleTree({
     [store, library, headings],
   );
   // Read again whenever a note changes; the old tree stays until then.
+  const secrets = useSecrets();
   useEffect(() => {
     let current = true;
     store
       .tags()
       .then((counts) => tagTree(counts, { capitalize: tagNames === "capitalized" }))
+      .then((next) => navigableTree(secrets, next, secretNotes))
       .then(
         (next) => {
           if (current) setTree(next);
@@ -807,7 +821,7 @@ function SingleTree({
     return () => {
       current = false;
     };
-  }, [store, library, tagNames]);
+  }, [store, library, tagNames, secrets, secretNotes]);
 
   if (tree === null) return null;
   return (

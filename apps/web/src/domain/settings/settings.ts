@@ -1,5 +1,6 @@
 import { DEFAULT_IGNORE } from "../note/ignore";
 import type { ReadingPositionMode } from "../reading/reading";
+import { NO_SECRETS, parseSecrets, type Secrets } from "../secret/secrets";
 
 export type Theme = "system" | "light" | "dark";
 export type EditorMode = "text" | "markdown";
@@ -43,6 +44,8 @@ export type Settings = {
    * like `.gitignore`. A Markdown folder (File Mode) keeps its own file instead.
    */
   readonly ignore: string;
+  /** Tags whose notes show their text only after the PIN (ADR-034). */
+  readonly secrets: Secrets;
 };
 
 export const FONT_SCALES = [0.9, 1, 1.15, 1.3] as const;
@@ -61,6 +64,7 @@ export const DEFAULT_SETTINGS: Settings = {
   newNoteFolder: "open-note",
   updateCheck: "daily",
   ignore: DEFAULT_IGNORE,
+  secrets: NO_SECRETS,
 };
 
 /** Longer rules are not kept (the same limit as a folder's file). */
@@ -105,5 +109,6 @@ export function parseSettings(value: unknown): Settings {
       typeof record.ignore === "string" && record.ignore.length <= MAX_IGNORE_LENGTH
         ? record.ignore
         : DEFAULT_SETTINGS.ignore,
+    secrets: parseSecrets(record.secrets),
   };
 }

@@ -130,6 +130,17 @@ with the other tools: blur inline code (``||`token`||``) and its Copy button cop
 without showing it. Blurring only hides the phrase on screen: the file still holds it, and other
 apps show it as it is.
 
+**Secrets** hide whole conspects behind a PIN, for when the screen is streamed or shared. In
+Settings → Secrets, set a four-digit PIN, then list the secret tags: a conspect with any of them
+(`#secret`, `#work#secret`) is secret. Opening one shows red "TOP SECRET" stamps and asks for the
+PIN; the right one shows the conspect until you open another, after which it asks again. Lists
+show a secret conspect's title, with "Secret" in place of its text, cover and headings. Tick
+**Hide in navigation** and the secret tags and their conspects leave the sidebar and the list
+of conspects: only a search (`#secret`, or words from the title or text) finds them. Once the
+PIN is set, the Secrets settings open with it, and changing it needs the current one. Secrets
+are this device's settings, and only the app hides them: the files, sync and exports keep
+every word, and another device shows them until it has its own secrets.
+
 ![The same conspect in the text editor and in the Markdown source editor](docs/assets/editors.png)
 
 ### Search

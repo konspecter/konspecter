@@ -2,6 +2,7 @@ import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { InvalidDocumentError, updateMetadata } from "../../domain/document/document";
 import { readNote, withoutTag, type Note } from "../../domain/note/note";
+import { isSecretNote } from "../../domain/secret/secrets";
 import type { EditorSelection, ReadingPositionMode } from "../../domain/reading/reading";
 import type { EditorMode, NewNoteFolder } from "../../domain/settings/settings";
 import { Autosave, savesSettled } from "../../application/notes/autosave";
@@ -18,6 +19,8 @@ import { ErrorState } from "../components/ErrorState";
 import { Details } from "../components/details-slot";
 import { NoteDetails } from "../components/NoteDetails";
 import { NoteNotFound } from "../components/NoteNotFound";
+import { SecretLock } from "../components/SecretLock";
+import { useSecrets } from "../components/secrets";
 import { newNoteFolder, newNoteMarkdown } from "../components/new-note";
 import { FolderChooser } from "../components/FolderChooser";
 import { AddFolderButton } from "../components/LibraryFolders";
@@ -85,9 +88,14 @@ export function NotePage({
   // other note, it ends: the note it holds is the version as it was adopted,
   // and opening that note again later must read the latest from the store.
   const [shownId, setShownId] = useState(id);
+  // A secret note opened with its PIN stays open until another note is (ADR-034).
+  const [unlocked, setUnlocked] = useState<string | null>(null);
+  const secrets = useSecrets();
   if (id !== shownId) {
     setShownId(id);
     if (adopted && id !== adopted.id) setAdopted(null);
+    // A session that adopts a new id is not locked again: it is no new opening.
+    setUnlocked(null);
   }
   const continued =
     id !== undefined && (adopted?.id === id || adopted?.from === id) ? adopted : null;
@@ -182,6 +190,20 @@ export function NotePage({
     return <NoteNotFound />;
   } else {
     ({ note, selection } = loaded.value);
+    const pin = secrets.secrets.pin;
+    if (pin && unlocked !== note.id && isSecretNote(note, secrets.tags)) {
+      const unlock = note.id;
+      return (
+        <SecretLock
+          key={unlock}
+          title={displayTitle(readNote(note))}
+          pin={pin}
+          onUnlock={() => {
+            setUnlocked(unlock);
+          }}
+        />
+      );
+    }
   }
   return (
     <NoteSession

@@ -21,6 +21,14 @@ import type { LibraryControls } from "../app/library";
 import type { ShortcutName } from "../app/shortcuts";
 import { isDisplayableCover } from "../components/CoverImage";
 import { colorStyle } from "../components/note-color";
+import {
+  isSecret,
+  navigable,
+  navigableTree,
+  secretIds,
+  useSecrets,
+  type SecretView,
+} from "../components/secrets";
 import { treeChain } from "../components/new-note";
 import { EmptyState } from "../components/EmptyState";
 import { AddFolderButton } from "../components/LibraryFolders";
@@ -54,25 +62,30 @@ type Row = {
   readonly tags: readonly string[];
   /** The start of the text, or where a search matched it. */
   readonly text: readonly SnippetPart[];
+  /** A secret note (ADR-034): its text and cover are not shown. */
+  readonly secret: boolean;
 };
 
 type Found =
   | { readonly query: string; readonly hits: readonly SearchHit[] }
   | { readonly query: string; readonly error: unknown };
 
-function summaryRow(note: NoteSummary): Row {
+function summaryRow(note: NoteSummary, secrets: SecretView): Row {
+  const secret = isSecret(secrets, note.tags);
   return {
     id: note.id,
     title: [{ text: summaryTitle(note), match: false }],
     updated: note.updated,
-    cover: note.cover,
+    cover: secret ? null : note.cover,
     color: note.color,
     tags: note.tags,
-    text: excerptParts(note.excerpt),
+    text: secret ? [] : excerptParts(note.excerpt),
+    secret,
   };
 }
 
-function hitRow(hit: SearchHit, note: NoteSummary | undefined): Row {
+function hitRow(hit: SearchHit, note: NoteSummary | undefined, secrets: SecretView): Row {
+  const secret = isSecret(secrets, note?.tags ?? []);
   // The indexed text starts with the heading the row already shows as its title.
   const text =
     hit.title !== "" && hit.text.startsWith(hit.title)
@@ -82,10 +95,11 @@ function hitRow(hit: SearchHit, note: NoteSummary | undefined): Row {
     id: hit.id,
     title: highlight(hit.title || t("note.untitled"), hit.terms),
     updated: hit.updated || null,
-    cover: note?.cover ?? null,
+    cover: secret ? null : (note?.cover ?? null),
     color: note?.color ?? null,
     tags: note?.tags ?? [],
-    text: snippet(text, hit.terms),
+    text: secret ? [] : snippet(text, hit.terms),
+    secret,
   };
 }
 
@@ -114,6 +128,7 @@ export function NotesPage({
   const parsed = useMemo(() => parseQuery(query), [query]);
   const searching = !isEmptyQuery(parsed);
   const library = useSyncExternalStore(catalog.subscribe, catalog.getSnapshot);
+  const secrets = useSecrets();
   const [found, setFound] = useState<Found | null>(null);
 
   // Search again when the query changes and whenever a note changes (the
@@ -148,8 +163,8 @@ export function NotesPage({
     const notes = new Map(
       library.status === "ready" ? library.notes.map((note) => [note.id, note]) : [],
     );
-    return found.hits.map((hit) => hitRow(hit, notes.get(hit.id)));
-  }, [found, library]);
+    return found.hits.map((hit) => hitRow(hit, notes.get(hit.id), secrets));
+  }, [found, library, secrets]);
   // A tag's list on a small screen, where the sidebar shows only the tag's own notes:
   // the notes of the folders below it come grouped under their tags.
   const narrow = useNarrow();
@@ -164,6 +179,13 @@ export function NotesPage({
     store
       .tags()
       .then((counts) => tagTree(counts, { capitalize: tagNames === "capitalized" }))
+      .then((next) =>
+        navigableTree(
+          secrets,
+          next,
+          secretIds(secrets, library.status === "ready" ? library.notes : []),
+        ),
+      )
       .then(
         (next) => {
           if (current) setTree(next);
@@ -173,7 +195,7 @@ export function NotesPage({
     return () => {
       current = false;
     };
-  }, [store, groupTag, tagNames, library]);
+  }, [store, groupTag, tagNames, library, secrets]);
   // The folder the tag was chosen in, when it shows in more than one.
   const chain = treeChain(useLocation().state);
   const groups = useMemo(
@@ -181,9 +203,13 @@ export function NotesPage({
     [groupTag, tree, chain],
   );
 
+  // With the secrets hidden, only a search lists their notes (ADR-034).
   const noteRows = useMemo(
-    () => (library.status === "ready" ? library.notes.map(summaryRow) : []),
-    [library],
+    () =>
+      library.status === "ready"
+        ? navigable(secrets, library.notes).map((note) => summaryRow(note, secrets))
+        : [],
+    [library, secrets],
   );
 
   let content;
@@ -434,7 +460,11 @@ const ResultRow = memo(function ResultRow({ row, find }: { row: Row; find: strin
             )}
           </p>
         )}
-        {row.text.length > 0 && <Snippet parts={row.text} />}
+        {row.secret ? (
+          <p className="search-snippet secret-mark">{t("secret.mark")}</p>
+        ) : (
+          row.text.length > 0 && <Snippet parts={row.text} />
+        )}
       </div>
     </li>
   );
