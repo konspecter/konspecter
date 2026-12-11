@@ -1,6 +1,6 @@
 module konspecter/server
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/jackc/pgx/v5 v5.11.0
