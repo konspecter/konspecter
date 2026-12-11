@@ -15,7 +15,10 @@ from the notes ([ADR-002](decisions/ADR-002-markdown-source-of-truth.md)).
 
 ### Ranking and matching
 
-- BM25 scoring (MiniSearch). Title matches are boosted 3×.
+- BM25+ scoring (MiniSearch: `k = 1.2`, `b = 0.7`, `d = 0.5`): term frequency that saturates,
+  inverse document frequency and field-length normalisation, so it is TF-IDF refined rather
+  than plain TF or TF-IDF. Title matches are boosted 3×, tag names 2×; prefix and typo matches
+  count less than exact ones.
 - All words must match (`AND`). Every word also matches as a prefix (`coll` finds
   `collisions`), and words of 5+ letters tolerate a typo (edit distance ≈ 20%).
 - Equal scores are ordered by `updated` (newest first), then by id, so results are
@@ -65,7 +68,8 @@ The server may later use PostgreSQL full-text search. No dedicated search server
 ## In the UI
 
 The search box in the top bar ([user interface](ui.md)) shows every note when it gets focus
-(⌘/Ctrl+P or a click), most recently edited first. Typing filters that list: the matching
-notes keep the recent-edit order (ranking still decides which notes match, up to 50), and the
+(⌘/Ctrl+P or a click), most recently edited first. Typing filters that list. With words, the
+matches are listed by relevance, the best first (score, then `updated`, then id, up to 50);
+with tag filters alone, every note matches equally and they keep the recent-edit order. The
 matched words are marked in titles (`highlight`) and snippets (`snippet`). The index is
 warmed when the browser is idle after start-up, so the first search does not build it.

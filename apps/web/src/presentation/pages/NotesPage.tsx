@@ -99,7 +99,8 @@ function byRecentEdit(a: SearchHit, b: SearchHit): number {
 
 /**
  * Every note, most recently edited first; the top bar's search filters it as
- * you type (`?q=`, words and `#tag` filters) and marks what matched. While a
+ * you type (`?q=`, words and `#tag` filters) and marks what matched. Words list
+ * the best matches first; tag filters alone keep the recent-edit order. While a
  * search runs, the previous list stays, so typing never blanks the page.
  */
 export function NotesPage({
@@ -122,7 +123,10 @@ export function NotesPage({
     let current = true;
     store.search(parsed).then(
       (hits) => {
-        if (current) setFound({ query, hits: [...hits].sort(byRecentEdit) });
+        // Words rank the matches (search-index.ts: BM25, best first); tag
+        // filters alone match equally, so they list like the library.
+        const ordered = parsed.words.length > 0 ? hits : [...hits].sort(byRecentEdit);
+        if (current) setFound({ query, hits: ordered });
       },
       (error: unknown) => {
         if (current) setFound({ query, error });

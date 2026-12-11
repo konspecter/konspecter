@@ -126,6 +126,10 @@ keyboard, use `Tab` / `⇧Tab`, or `⌘]` / `⌘[` (`Ctrl+]` / `Ctrl+[` elsewher
 
 Combine tags with full-text search: `hashmap #java`. Search is local and works without an internet connection.
 
+The best matches come first: a word in a conspect's title or tags counts more than one in its
+text, a rare word more than a common one, and a word that fills a short conspect more than one
+mentioned once in a long one. Search by tags alone and the newest conspects come first.
+
 Open a conspect from the results and the same words are already searched in it: the matches are
 marked and the page scrolls to the first one, so you land where the search found it. The arrows
 in the search box go on to the next match.

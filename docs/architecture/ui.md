@@ -218,8 +218,8 @@ breakpoint in the CSS), in the browser, the PWA and the Android app alike.
 - **Search** (`pages/NotesPage.tsx`, `SearchBox.tsx`): focusing the search box shows the list,
   except over an open note (new or existing): that stays while the field is empty, and
   emptying the field again returns to it (the list's router state remembers it). Typing
-  filters the list (words and `#tag` filters, [search](search.md)), keeping the recent-edit
-  order. Matches are marked in titles and snippets like a highlighter pen (`highlight` and
+  filters the list (words and `#tag` filters, [search](search.md)): words list the best
+  matches first, tag filters alone keep the recent-edit order. Matches are marked in titles and snippets like a highlighter pen (`highlight` and
   `snippet` in `domain/search/snippet.ts`, Unicode-aware, so Cyrillic works). The previous
   results stay while the next search runs, so typing never blanks the list. ↓ or Tab moves into
   the results, the arrow keys or Tab move between them (↑ or Shift+Tab on the first returns to the

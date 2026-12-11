@@ -1825,6 +1825,28 @@ describe("search", () => {
     expect(searchBox()).toHaveValue("tcp");
   });
 
+  it("lists the best matches first for words, the newest first for tags alone", async () => {
+    const store = await newStore();
+    await store.put(
+      createNote("# Raft\n\nConsensus. #distributed", new Date("2020-01-01"), "raft"),
+    );
+    await store.put(
+      createNote("# Gossip\n\nUnlike raft, no leader. #distributed", new Date("2020-02-01"), "g"),
+    );
+    renderApp(store, "/?q=raft");
+
+    // The title match ranks over a newer note that mentions the word once.
+    await waitFor(async () => {
+      expect(await listTitles()).toEqual(["Raft", "Gossip"]);
+    });
+
+    cleanup();
+    renderApp(store, "/?q=%23distributed");
+    await waitFor(async () => {
+      expect(await listTitles()).toEqual(["Gossip", "Raft"]);
+    });
+  });
+
   it("combines words with tag filters that can be removed", async () => {
     const store = await newStore();
     await store.put(createNote("# Java maps\n\nhashmap #java", new Date("2020-01-02"), "j"));
