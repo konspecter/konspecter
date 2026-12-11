@@ -13,6 +13,7 @@ import { openNoteStore, type NoteStore } from "../../infrastructure/storage/note
 import { Activity } from "../app/activity";
 import { DetailsSlot } from "../components/details-slot";
 import { rememberColor } from "../components/note-color";
+import { preloadEditor } from "../editors/LazyNoteEditor";
 import { NotePage } from "./NotePage";
 
 // Simulates the renderer chunk failing to download, e.g. when offline.
@@ -90,6 +91,12 @@ function caretAtEnd(box: HTMLElement) {
   if (last) document.getSelection()?.collapse(last, last.length);
   document.dispatchEvent(new Event("selectionchange"));
 }
+
+// The editor loads on first use. Loading it once here keeps that cold import out of the first
+// test's wait for the editor, which it outran in the stress run (four suites at once).
+beforeAll(async () => {
+  await preloadEditor();
+}, 20_000);
 
 describe("a new note", () => {
   it("opens focused, and is stored by typing alone, without a remount", async () => {

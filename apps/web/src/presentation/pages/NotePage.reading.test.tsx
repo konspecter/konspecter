@@ -4,6 +4,7 @@ import { Link, MemoryRouter, Route, Routes } from "react-router";
 import type { ReadingPositionMode } from "../../domain/reading/reading";
 import type { EditorMode } from "../../domain/settings/settings";
 import { sourceView } from "../editors/test-helpers";
+import { preloadEditor } from "../editors/LazyNoteEditor";
 import { preloadReader } from "../markdown/LazyMarkdownView";
 import { createNote } from "../../domain/note/note";
 import { openNoteStore, type NoteStore } from "../../infrastructure/storage/note-store";
@@ -74,6 +75,12 @@ beforeEach(() => {
 async function bodyRendered() {
   expect(await screen.findByText("Body text.")).toBeInTheDocument();
 }
+
+// The editor loads on first use. Loading it once here keeps that cold import out of the first
+// test's wait for the editor, which it outran in the stress run (four suites at once).
+beforeAll(async () => {
+  await preloadEditor();
+}, 20_000);
 
 describe("reading position", () => {
   it("saves the position while scrolling and restores it when the note is reopened", async () => {
