@@ -50,8 +50,10 @@ with a contextual formatting toolbar and Markdown-style shortcuts.
   first; `toolsInEffect`), or the last one used when that is among them; in plain text it is
   the last one used, from the toolbar or by its shortcut (remembered per device), else Bold.
 
-- **Formatting:** bold, italic, inline code, link, heading (H2), subheading (H3), quote,
-  bulleted and numbered lists, code block, and a horizontal line. The toolbar shows which marks and blocks
+- **Formatting:** bold, italic, inline code, blur, link, heading (H2), subheading (H3), quote,
+  bulleted and numbered lists, outdent and indent of a list item, code block, and a horizontal
+  line. Blur (`Mod-Shift-H`) toggles a spoiler, `||text||`, blurred until a click or tap shows it
+  while the caret stays in it and the editor has the focus ([ADR-033](decisions/ADR-033-spoilers.md), `spoiler-reveal.ts`). The toolbar shows which marks and blocks
   are active (a quote while the selection is inside one). A list tool toggles: in a list of its kind it takes the selected items out, in
   a list of the other kind it changes that list's kind (the innermost list, when nested).
   The line tool draws `---` at the caret (`insertRule`): in place of an empty block, before
@@ -144,6 +146,9 @@ CodeMirror 6 over the whole document, frontmatter included (`MarkdownSourceEdito
   match; code tokens get the same classes as in the text editor (`code-highlight.ts`). A code
   block's background is drawn as a layer under the selection (`source-marks.ts`), not on its
   lines, which would hide the selection CodeMirror draws behind the text. Tags are marked (outside code, HTML, URLs and the frontmatter).
+- **Spoilers:** the text between a spoiler's pipes is blurred until a click or tap shows it
+  while the caret stays in it and the editor has the focus; `Mod-Shift-H` wraps the selection in `||` or unwraps it
+  (`source-spoilers.ts`, [ADR-033](decisions/ADR-033-spoilers.md)).
 - **Quotes:** in code blocks, inline code and the frontmatter a typed `"` or `'` stays
   straight even when the system substitutes a typographic quote (see Text mode); `autocorrect`
   and `autocapitalize` are off.

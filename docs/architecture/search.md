@@ -23,6 +23,9 @@ from the notes ([ADR-002](decisions/ADR-002-markdown-source-of-truth.md)).
   `collisions`), and words of 5+ letters tolerate a typo (edit distance ≈ 20%).
 - Equal scores are ordered by `updated` (newest first), then by id, so results are
   deterministic.
+- Spoilers (`||text||`, [ADR-033](decisions/ADR-033-spoilers.md)) are indexed and found, and
+  blurred in snippets and list excerpts: plain text marks them with U+E000 and U+E001, which the
+  index splits words at.
 - Code is indexed, so identifiers like `ConcurrentHashMap` are searchable. Notes with invalid
   frontmatter are indexed by their raw text so they can still be found.
 

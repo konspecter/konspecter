@@ -25,3 +25,13 @@ describe("plainText", () => {
     expect(plainText("")).toBe("");
   });
 });
+
+describe("plainText with spoilers", () => {
+  it("keeps a spoiler's text, without its pipes", () => {
+    expect(plainText("Key: ||`abc123`|| here")).toBe("Key: abc123 here");
+  });
+
+  it("marks where a spoiler is when asked", () => {
+    expect(plainText("Key: ||abc|| here", { spoilers: true })).toBe("Key: abc here");
+  });
+});

@@ -37,6 +37,10 @@ describe("text editor Markdown conversion", () => {
     ["tags with underscores in any script", "#новые_технологии #linked_list"],
     ["an empty body", ""],
     ["task lists", "- [ ] todo\n- [x] done\n- plain"],
+    ["spoilers", "a ||secret|| b"],
+    ["spoilers holding code and marks", "||`token`|| and ||a **b** c||"],
+    ["spoilers in marks", "**||x||** *a ||b||*"],
+    ["pipes that are no spoiler", "a || b and a\\|\\|b\\|\\|c"],
     ["nested and numbered task lists", "1. [X] one\n   - [ ] inner\n2. [ ]"],
     ["task-like text that is no task", "- \\[ ] escaped\n- [y] other\n\n[ ] not in a list"],
   ])("keeps the meaning of %s", (_, markdown) => {

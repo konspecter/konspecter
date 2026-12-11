@@ -1720,6 +1720,22 @@ kbd {
   line-clamp: 2;
 }
 
+/*
+ * A spoiler (`||text||`, ADR-033), wherever text is shown: blurred until it is
+ * clicked or tapped. The editors reveal one with a class inside it
+ * (`spoiler-revealed`), the reader and the list with `data-revealed`.
+ */
+.spoiler:not([data-revealed], :has(.spoiler-revealed)) {
+  filter: blur(0.35em);
+  cursor: pointer;
+}
+
+/* Over the row's link, so a tap shows (or hides) the phrase rather than opening the conspect. */
+.search-snippet .spoiler {
+  position: relative;
+  z-index: 1;
+}
+
 .empty-state {
   margin: 2.5rem 0;
   color: var(--color-muted);

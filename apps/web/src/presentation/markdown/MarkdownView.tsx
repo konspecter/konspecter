@@ -9,7 +9,9 @@ import { findMatches, type Match } from "../../domain/search/find";
 import { NO_FIND, type NoteFind } from "../components/note-find";
 import { centreInView } from "../editors/place";
 import { revealHeading, type HeadingTarget } from "../components/note-heading";
+import { Spoiler } from "../components/Spoiler";
 import { omitLeadingTitle } from "./omit-leading-title";
+import { rehypeSpoilers } from "./rehype-spoilers";
 import { rehypeTags } from "./rehype-tags";
 import "./markdown.css";
 
@@ -63,6 +65,13 @@ const components: Components = {
   },
   img({ node, alt, ...props }) {
     return <img {...props} alt={alt ?? ""} loading="lazy" />;
+  },
+  span({ node, className, ...props }) {
+    return className === "spoiler" ? (
+      <Spoiler>{props.children}</Spoiler>
+    ) : (
+      <span {...props} className={className} />
+    );
   },
   h1: withLine("h1"),
   h2: withLine("h2"),
@@ -167,6 +176,7 @@ export const MarkdownView = memo(function MarkdownView({
       // markup of its own (highlighting spans).
       rehypeSanitize,
       [rehypeHighlight, { detect: false }],
+      rehypeSpoilers,
       rehypeTags,
       [omitLeadingTitle, { title, derived: titleDerived }],
     ],

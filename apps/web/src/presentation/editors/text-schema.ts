@@ -1,10 +1,11 @@
 import MarkdownIt from "markdown-it";
 import type StateCore from "markdown-it/lib/rules_core/state_core.mjs";
 import { defaultMarkdownParser, MarkdownParser, schema as commonMark } from "prosemirror-markdown";
-import { Schema } from "prosemirror-model";
+import { Schema, type MarkSpec } from "prosemirror-model";
+import { spoilers } from "../../domain/document/spoiler";
 
 type NodeName = typeof commonMark extends Schema<infer N, string> ? N : never;
-type MarkName = typeof commonMark extends Schema<string, infer M> ? M : never;
+type MarkName = (typeof commonMark extends Schema<string, infer M> ? M : never) | "spoiler";
 
 /**
  * Whether a list is tight: the editor marks its own (`data-tight`); a list
@@ -20,8 +21,8 @@ function tightList(list: HTMLElement): boolean {
 
 /**
  * The text editor's schema: prosemirror-markdown's CommonMark schema, with
- * GFM task list items. A list item's `checked` is true or false for a task
- * (`[x]`, `[ ]`) and null for an ordinary item.
+ * GFM task list items and spoilers. A list item's `checked` is true or false
+ * for a task (`[x]`, `[ ]`) and null for an ordinary item.
  */
 export const textSchema = new Schema<NodeName, MarkName>({
   nodes: commonMark.spec.nodes
@@ -60,8 +61,17 @@ export const textSchema = new Schema<NodeName, MarkName>({
         0,
       ],
     }),
-  marks: commonMark.spec.marks,
+  // Before `code`, so a spoiler holds the code it hides: `||`token`||`.
+  marks: commonMark.spec.marks.addBefore("code", "spoiler", spoilerMark()),
 });
+
+/** A spoiler (`||text||`, ADR-033): blurred until it is clicked (`spoilerReveal`). */
+function spoilerMark(): MarkSpec {
+  return {
+    parseDOM: [{ tag: "span.spoiler" }],
+    toDOM: () => ["span", { class: "spoiler" }, 0],
+  };
+}
 
 /**
  * A checklist item from a web page (GitHub, a rendered Markdown page): its
@@ -107,10 +117,12 @@ function taskItems(state: StateCore): void {
 const tokenizer = MarkdownIt("commonmark", { html: false });
 // After the text tokens are joined; the marker is matched in the source, so `\[ ]` is no task.
 tokenizer.core.ruler.after("text_join", "task_items", taskItems);
+tokenizer.use(spoilers);
 
-/** Markdown to the text editor's documents: prosemirror-markdown's parser, with task items. */
+/** Markdown to the text editor's documents: prosemirror-markdown's parser, with task items and spoilers. */
 export const textMarkdownParser = new MarkdownParser(textSchema, tokenizer, {
   ...defaultMarkdownParser.tokens,
+  spoiler: { mark: "spoiler" },
   list_item: {
     block: "list_item",
     getAttrs: (token) => {

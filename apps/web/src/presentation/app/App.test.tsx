@@ -1816,6 +1816,25 @@ describe("search", () => {
     expect(marks).toContain("Хеш");
   });
 
+  it("blurs spoilers in the list and its search results, a tap showing one there", async () => {
+    const store = await newStore();
+    await store.put(createNote("# Keys\n\nThe ||abc123|| token", new Date("2020-01-01"), "k"));
+    renderApp(store, "/");
+    const list = await noteList();
+    const spoiler = await within(list).findByRole("button", { name: "abc123" });
+    expect(spoiler).toHaveClass("spoiler");
+
+    await userEvent.click(spoiler);
+    expect(spoiler).toHaveAttribute("data-revealed");
+    expect(within(list).getByRole("link", { name: "Keys" })).toBeInTheDocument();
+
+    cleanup();
+    renderApp(store, "/?q=abc123");
+    const found = await within(await noteList()).findByRole("button", { name: "abc123" });
+    expect(found.querySelector("mark")).toHaveTextContent("abc123");
+    expect(found).not.toHaveAttribute("data-revealed");
+  });
+
   it("keeps the query in the URL", async () => {
     renderApp(await storeWithNotes(), "/?q=tcp");
 

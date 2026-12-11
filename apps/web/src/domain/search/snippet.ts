@@ -1,12 +1,76 @@
-export type SnippetPart = { readonly text: string; readonly match: boolean };
+import { SPOILER_END, SPOILER_START } from "../document/spoiler";
+
+export type SnippetPart = {
+  readonly text: string;
+  readonly match: boolean;
+  /** Text of a spoiler (ADR-033), shown blurred. */
+  readonly hidden?: true;
+};
+
+type Span = { readonly from: number; readonly to: number };
+
+/**
+ * `text` without its spoiler marks (`plainText` with `spoilers`), and where
+ * the spoilers are in what is left. One cut off before its end runs to the end.
+ */
+function withoutSpoilers(text: string): { plain: string; hidden: Span[] } {
+  let plain = "";
+  const hidden: Span[] = [];
+  let from: number | null = null;
+  for (const char of text) {
+    if (char === SPOILER_START) {
+      from ??= plain.length;
+    } else if (char === SPOILER_END) {
+      if (from !== null && plain.length > from) hidden.push({ from, to: plain.length });
+      from = null;
+    } else {
+      plain += char;
+    }
+  }
+  if (from !== null && plain.length > from) hidden.push({ from, to: plain.length });
+  return { plain, hidden };
+}
+
+/** `parts` of the text from `offset`, split where spoilers start and end, theirs `hidden`. */
+function hide(
+  parts: readonly SnippetPart[],
+  hidden: readonly Span[],
+  offset: number,
+): SnippetPart[] {
+  if (hidden.length === 0) return [...parts];
+  const result: SnippetPart[] = [];
+  let at = offset;
+  for (const part of parts) {
+    const end = at + part.text.length;
+    let cut = at;
+    for (const span of hidden) {
+      const from = Math.max(span.from, at);
+      const to = Math.min(span.to, end);
+      if (from >= to) continue;
+      if (from > cut) result.push({ ...part, text: part.text.slice(cut - at, from - at) });
+      result.push({ ...part, text: part.text.slice(from - at, to - at), hidden: true });
+      cut = to;
+    }
+    if (cut < end) result.push({ ...part, text: part.text.slice(cut - at) });
+    at = end;
+  }
+  return result;
+}
+
+/** All of `text` (an excerpt with spoiler marks), its spoilers `hidden`. */
+export function excerptParts(text: string): SnippetPart[] {
+  const { plain, hidden } = withoutSpoilers(text);
+  return hide([{ text: plain, match: false }], hidden, 0).filter((part) => part.text !== "");
+}
 
 /**
  * A short excerpt of `text` around the first match of any of `terms`
  * (case-insensitive, matched as word prefixes), split into matching and
- * non-matching parts so the UI can highlight without building HTML.
+ * non-matching parts so the UI can highlight without building HTML, and
+ * spoilers (marked as `plainText` marks them) into parts of their own.
  */
 export function snippet(text: string, terms: readonly string[], maxLength = 180): SnippetPart[] {
-  const flat = text.replace(/\s+/g, " ").trim();
+  const { plain: flat, hidden } = withoutSpoilers(text.replace(/\s+/g, " ").trim());
   const pattern = termPattern(terms);
   const first = pattern ? flat.search(pattern) : -1;
 
@@ -24,7 +88,11 @@ export function snippet(text: string, terms: readonly string[], maxLength = 180)
   }
 
   const excerpt = flat.slice(start, end);
-  const parts = pattern ? split(excerpt, pattern) : [{ text: excerpt, match: false }];
+  const parts = hide(
+    pattern ? split(excerpt, pattern) : [{ text: excerpt, match: false }],
+    hidden,
+    start,
+  );
   if (start > 0) parts.unshift({ text: "…", match: false });
   if (end < flat.length) parts.push({ text: "…", match: false });
   return parts.filter((part) => part.text !== "");

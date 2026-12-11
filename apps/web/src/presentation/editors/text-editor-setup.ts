@@ -32,6 +32,7 @@ import { tagRanges } from "../../domain/tag/tags";
 import { blockDecorations, updatedBlockDecorations } from "./block-decorations";
 import { codeHighlighting } from "./code-highlight";
 import { moveRow, movingRows } from "./move-rows";
+import { spoilerReveal } from "./spoiler-reveal";
 import { ListItemView, splitItem, taskInputRule, toggleTask, untask } from "./task-items";
 import { textSchema } from "./text-schema";
 import { diffSequences, offsets } from "./diff";
@@ -98,6 +99,7 @@ const EMPHASIZED = String.raw`([^\s￼]|[^\s￼][^￼]*?[^\s￼])`;
 const markdownInputRules = inputRules({
   rules: [
     markInputRule(/(?<![`\\])`([^`￼]+)`$/, marks.code),
+    markInputRule(new RegExp(String.raw`(?<![|\\])\|\|${EMPHASIZED}\|\|$`), marks.spoiler),
     markInputRule(new RegExp(String.raw`(?<![*\\])\*\*${EMPHASIZED}\*\*$`), marks.strong),
     markInputRule(new RegExp(String.raw`(?<![_\w\\])__${EMPHASIZED}__$`), marks.strong),
     markInputRule(new RegExp(String.raw`(?<![*\\])\*(?!\*)${EMPHASIZED}(?<!\*)\*$`), marks.em),
@@ -590,6 +592,7 @@ export function createTextEditorState(
       tags,
       addresses,
       codeHighlighting(),
+      spoilerReveal,
       find,
       movingRows,
       typing(),
@@ -745,6 +748,13 @@ export const toolbarActions: readonly ToolbarAction[] = [
     shortcut: "Mod-`",
     command: toggleMark(marks.code),
     isActive: (state) => isMarkActive(state, marks.code),
+  },
+  {
+    label: "tool.spoiler",
+    text: "▒",
+    shortcut: "Mod-Shift-H",
+    command: toggleMark(marks.spoiler),
+    isActive: (state) => isMarkActive(state, marks.spoiler),
   },
   {
     label: "tool.heading",
@@ -944,6 +954,7 @@ const markTools: readonly (readonly [TextKey, MarkType])[] = [
   ["tool.bold", marks.strong],
   ["tool.italic", marks.em],
   ["tool.code", marks.code],
+  ["tool.spoiler", marks.spoiler],
   ["tool.link", marks.link],
 ];
 

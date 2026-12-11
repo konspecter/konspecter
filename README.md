@@ -120,6 +120,16 @@ In a list, the text editor's toolbar moves the item a level deeper (**Indent ite
 up a level (**Outdent item**), the tools to use on a phone, which has no `Tab` key. From the
 keyboard, use `Tab` / `⇧Tab`, or `⌘]` / `⌘[` (`Ctrl+]` / `Ctrl+[` elsewhere).
 
+**Blur** hides a phrase on screen, handy when you stream or share your screen: select it and
+press the Blur tool or `⌘⇧H` (`Ctrl+Shift+H` elsewhere). It is saved in the file as
+`||phrase||`, so it stays blurred the next time, on every device, in both editors, the reader
+and the list of conspects. Click or tap a blurred phrase to see it; in an editor it shows while
+the cursor stays in it, and it is blurred again when you click outside the editor or switch to
+another window. Moving the cursor in with the keyboard never shows it. Blur works
+with the other tools: blur inline code (``||`token`||``) and its Copy button copies the code
+without showing it. Blurring only hides the phrase on screen: the file still holds it, and other
+apps show it as it is.
+
 ![The same conspect in the text editor and in the Markdown source editor](docs/assets/editors.png)
 
 ### Search

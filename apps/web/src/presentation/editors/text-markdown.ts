@@ -46,6 +46,16 @@ export function markdownToTextDoc(body: string): TextEditorContent {
   return { supported: true, doc };
 }
 
+/**
+ * Text's `||` escaped where it could open or close a spoiler (ADR-033): all
+ * but one with a space on both sides (`a || b`), which never does.
+ */
+function escapePipes(text: string): string {
+  return text.replace(/\|\|/g, (pipes, at: number) =>
+    /\s/.test(text[at - 1] ?? "") && /\s/.test(text[at + 2] ?? "") ? pipes : "\\|\\|",
+  );
+}
+
 /** `\_` between letters or digits of any script: an escape CommonMark does not need there. */
 const INTRAWORD_ESCAPED_UNDERSCORE = /(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}])/gu;
 
@@ -73,7 +83,7 @@ const serializer = new MarkdownSerializer(
     text(state, node, parent, index) {
       const escape = state.esc.bind(state);
       state.esc = (text, startOfLine) =>
-        escape(text, startOfLine).replace(INTRAWORD_ESCAPED_UNDERSCORE, "_");
+        escapePipes(escape(text, startOfLine).replace(INTRAWORD_ESCAPED_UNDERSCORE, "_"));
       try {
         defaultText?.(state, node, parent, index);
       } finally {
@@ -81,7 +91,10 @@ const serializer = new MarkdownSerializer(
       }
     },
   },
-  defaultMarkdownSerializer.marks,
+  {
+    ...defaultMarkdownSerializer.marks,
+    spoiler: { open: "||", close: "||", mixable: true, expelEnclosingWhitespace: true },
+  },
   defaultMarkdownSerializer.options,
 );
 

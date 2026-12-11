@@ -3,6 +3,10 @@ import { documentTitle } from "../../domain/document/document";
 import { plainText } from "../../domain/document/plain-text";
 import { noteTags, noteUpdated, readNote, type Note } from "../../domain/note/note";
 import { isEmptyQuery, type SearchQuery } from "../../domain/search/query";
+import { SPOILER_END, SPOILER_START } from "../../domain/document/spoiler";
+
+/** MiniSearch's words (split at spaces and punctuation), also split at spoiler marks. */
+const WORD_BREAK = new RegExp(`[\\n\\r\\p{Z}\\p{P}${SPOILER_START}${SPOILER_END}]+`, "u");
 
 type IndexedNote = {
   readonly id: string;
@@ -32,7 +36,8 @@ function toIndexed(note: Note): IndexedNote {
   return {
     id: note.id,
     title: documentTitle(read.document),
-    text: plainText(read.document.body),
+    // Spoilers marked, to be blurred in snippets; the marks split words (`tokenize`).
+    text: plainText(read.document.body, { spoilers: true }),
     tags: noteTags(read)
       .map((tag) => tag.name)
       .join(" "),
@@ -47,6 +52,7 @@ function toIndexed(note: Note): IndexedNote {
 export class SearchIndex {
   readonly #index = new MiniSearch<IndexedNote>({
     fields: ["title", "text", "tags"],
+    tokenize: (text) => text.split(WORD_BREAK),
     storeFields: ["title", "text", "tags", "updated"],
     searchOptions: {
       boost: { title: 3, tags: 2 },

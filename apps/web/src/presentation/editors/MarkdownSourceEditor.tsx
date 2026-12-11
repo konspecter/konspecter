@@ -40,6 +40,7 @@ import { codeHighlighter, codeLanguages } from "./code-highlight";
 import { textChanges } from "./diff";
 import { continueWrappedItem } from "./source-lists";
 import { sourceEditorMarks, tagAtCaret } from "./source-marks";
+import { sourceSpoilers, spoilerSyntax, toggleSpoiler } from "./source-spoilers";
 import { deleteWordBackward } from "./source-words";
 import { CaretTagSuggestions } from "../components/TagSuggestions";
 import { useTagCompletion, type TagTyping } from "../hooks/use-tag-completion";
@@ -302,6 +303,7 @@ export function createSourceExtensions(
       { key: "Mod-d", run: selectNextOccurrence, preventDefault: true },
       { key: "Mod-Shift-l", run: selectSelectionMatches },
       { key: "Mod-Alt-g", run: gotoLine },
+      { key: "Mod-Shift-h", run: toggleSpoiler, preventDefault: true },
       indentWithTab,
     ]),
     findField,
@@ -310,13 +312,18 @@ export function createSourceExtensions(
     // Markdown with GFM, fenced code highlighted in its own language (grammars
     // load on demand), and a YAML frontmatter block.
     yamlFrontmatter({
-      content: markdown({ base: markdownLanguage, codeLanguages: [...codeLanguages] }),
+      content: markdown({
+        base: markdownLanguage,
+        codeLanguages: [...codeLanguages],
+        extensions: [spoilerSyntax],
+      }),
     }),
     syntaxHighlighting(highlightStyle),
     syntaxHighlighting(codeHighlighter),
     EditorView.lineWrapping,
     placeholder(t("editor.sourcePlaceholder")),
     sourceEditorMarks(),
+    sourceSpoilers(),
     EditorView.contentAttributes.of({
       "aria-label": t("editor.source"),
       spellcheck: "true",

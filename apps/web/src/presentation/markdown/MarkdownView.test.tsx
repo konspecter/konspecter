@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MarkdownView } from "./MarkdownView";
 
 function renderMarkdown(markdown: string, title = "", titleDerived = false) {
@@ -212,5 +213,30 @@ describe("MarkdownView: tags", () => {
       "#java",
       "#bold",
     ]);
+  });
+});
+
+describe("MarkdownView: spoilers", () => {
+  const spoilers = (root: HTMLElement) =>
+    [...root.querySelectorAll(".spoiler")].map((spoiler) => spoiler.innerHTML);
+
+  it("blurs spoilers, with the marks and code in them, not pipes in code or between spaces", () => {
+    const root = renderMarkdown("a ||secret|| b ||`token`|| c ||**x** y|| `||no||` d || e");
+
+    expect(spoilers(root)).toEqual(["secret", "<code>token</code>", "<strong>x</strong> y"]);
+    expect(root).toHaveTextContent("||no|| d || e");
+  });
+
+  it("shows a spoiler when clicked, and blurs it again", async () => {
+    renderMarkdown("a ||secret|| b");
+    const spoiler = screen.getByRole("button", { name: "secret" });
+    expect(spoiler).not.toHaveAttribute("data-revealed");
+
+    await userEvent.click(spoiler);
+    expect(spoiler).toHaveAttribute("data-revealed");
+    expect(spoiler).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(spoiler);
+    expect(spoiler).not.toHaveAttribute("data-revealed");
   });
 });

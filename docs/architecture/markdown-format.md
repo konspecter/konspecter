@@ -169,14 +169,15 @@ It is rendered by `MarkdownView` (below) for notes the text editor cannot repres
 For a note the text editor cannot represent (tables, HTML, …), Text mode renders the body
 with `MarkdownView` (`apps/web/src/presentation/markdown/`):
 
-| Step      | Library                                               | What it does                                                                 |
-| --------- | ----------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Parse     | `react-markdown` (micromark), `remark-gfm`            | CommonMark plus GFM: tables, task lists, strikethrough, autolinks, footnotes |
-| Raw HTML  | `rehype-raw`                                          | Parses HTML written in the Markdown                                          |
-| Sanitize  | `rehype-sanitize` (GitHub schema)                     | Removes everything not on GitHub's allowlist                                 |
-| Highlight | `rehype-highlight` (highlight.js, `common` languages) | Highlights fenced code that names a language                                 |
-| Title     | `omitLeadingTitle` (ours)                             | Drops a leading `<h1>` that the page already shows as the title              |
-| Render    | `react-markdown`                                      | Builds React elements. No HTML string is ever set with `innerHTML`           |
+| Step      | Library                                               | What it does                                                                                    |
+| --------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Parse     | `react-markdown` (micromark), `remark-gfm`            | CommonMark plus GFM: tables, task lists, strikethrough, autolinks, footnotes                    |
+| Raw HTML  | `rehype-raw`                                          | Parses HTML written in the Markdown                                                             |
+| Sanitize  | `rehype-sanitize` (GitHub schema)                     | Removes everything not on GitHub's allowlist                                                    |
+| Highlight | `rehype-highlight` (highlight.js, `common` languages) | Highlights fenced code that names a language                                                    |
+| Spoilers  | `rehypeSpoilers` (ours)                               | Wraps `\|\|text\|\|` in a blurred span a click shows ([ADR-033](decisions/ADR-033-spoilers.md)) |
+| Title     | `omitLeadingTitle` (ours)                             | Drops a leading `<h1>` that the page already shows as the title                                 |
+| Render    | `react-markdown`                                      | Builds React elements. No HTML string is ever set with `innerHTML`                              |
 
 ### Safe HTML handling
 

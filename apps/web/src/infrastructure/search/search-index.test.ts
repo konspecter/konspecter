@@ -99,3 +99,13 @@ describe("SearchIndex combined search", () => {
     expect(ids(index, "maps")).toEqual(ids(new SearchIndex([...notes].reverse()), "maps"));
   });
 });
+
+describe("SearchIndex: spoilers", () => {
+  it("finds words in and beside a spoiler, its text marked for blurring", () => {
+    const index = new SearchIndex([note("s", "# Keys\n\nThe token ||abc123||here")]);
+
+    expect(ids(index, "abc123")).toEqual(["s"]);
+    expect(ids(index, "here")).toEqual(["s"]);
+    expect(index.search(parseQuery("token"))[0]?.text).toContain("abc123");
+  });
+});

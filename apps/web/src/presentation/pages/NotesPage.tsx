@@ -10,7 +10,7 @@ import {
 } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { isEmptyQuery, parseQuery } from "../../domain/search/query";
-import { highlight, snippet, type SnippetPart } from "../../domain/search/snippet";
+import { excerptParts, highlight, snippet, type SnippetPart } from "../../domain/search/snippet";
 import type { TagNames } from "../../domain/settings/settings";
 import { tagGroups, tagTree, type TagGroup, type TagNode } from "../../domain/tag/tags";
 import type { NoteCatalog, NoteSummary } from "../../application/notes/note-catalog";
@@ -68,7 +68,7 @@ function summaryRow(note: NoteSummary): Row {
     cover: note.cover,
     color: note.color,
     tags: note.tags,
-    text: note.excerpt === "" ? [] : [{ text: note.excerpt, match: false }],
+    text: excerptParts(note.excerpt),
   };
 }
 

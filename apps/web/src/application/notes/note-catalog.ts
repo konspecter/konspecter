@@ -59,8 +59,11 @@ export type SummaryOptions = {
 export function summarize(note: Note, { headings = false }: SummaryOptions = {}): NoteSummary {
   const read = readNote(note);
   const title = noteTitle(read);
+  // Spoilers marked, to be blurred in the list.
   const blocks = (
-    read.valid ? plainText(read.document.body.slice(0, EXCERPT_SOURCE)) : note.markdown
+    read.valid
+      ? plainText(read.document.body.slice(0, EXCERPT_SOURCE), { spoilers: true })
+      : note.markdown
   ).split("\n");
   // Lists show the title already; do not repeat a leading heading.
   if (title !== "" && blocks[0]?.trim() === title) blocks.shift();
