@@ -256,6 +256,8 @@ source, or delete this conspect when you are done.
   "tool.quote": "Quote",
   "tool.bulletList": "Bulleted list",
   "tool.orderedList": "Numbered list",
+  "tool.outdent": "Outdent item",
+  "tool.indent": "Indent item",
   "tool.codeBlock": "Code block",
   "tool.rule": "Horizontal line",
   "tool.link": "Link",

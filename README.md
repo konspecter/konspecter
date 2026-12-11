@@ -116,6 +116,10 @@ In both editors, Enter in a list starts the next item: the next number, or an un
 task. In the Markdown editor that holds on any line of an item, also one that wrapped onto the
 next line.
 
+In a list, the text editor's toolbar moves the item a level deeper (**Indent item**) or back
+up a level (**Outdent item**), the tools to use on a phone, which has no `Tab` key. From the
+keyboard, use `Tab` / `⇧Tab`, or `⌘]` / `⌘[` (`Ctrl+]` / `Ctrl+[` elsewhere).
+
 ![The same conspect in the text editor and in the Markdown source editor](docs/assets/editors.png)
 
 ### Search

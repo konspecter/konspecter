@@ -171,6 +171,33 @@ function LinkIcon() {
   );
 }
 
+/** Lines of text with an arrow at their left, pointing in (`indent`) or out. */
+function ShiftIcon({ indent }: { indent: boolean }) {
+  return (
+    <svg
+      className="icon"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 5h16M11 10h9M11 14h9M4 19h16" />
+      <path d={indent ? "M4 9l3 3-3 3" : "M7 9l-3 3 3 3"} />
+    </svg>
+  );
+}
+
+/** Tools drawn with an icon rather than their text. */
+const toolIcons: Partial<Record<TextKey, ReactNode>> = {
+  "tool.outdent": <ShiftIcon indent={false} />,
+  "tool.indent": <ShiftIcon indent />,
+};
+
 /** `position`, if it is in `doc`, else its end. */
 function clamp(doc: Node, position: number): number {
   return Math.min(position, doc.content.size);
@@ -577,7 +604,7 @@ export const TextEditor = memo(function TextEditor({
       id: action.label,
       label: t(action.label),
       title: action.shortcut ? `${t(action.label)} (${action.shortcut})` : t(action.label),
-      content: action.text,
+      content: toolIcons[action.label] ?? action.text,
       pressed: action.isActive?.(editorState),
       disabled: !action.command(editorState),
       command: action.command,

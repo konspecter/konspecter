@@ -412,6 +412,37 @@ describe("text mode", () => {
     expect(save()).toBe(`---\ntitle: one\n---\n\n${lifted}`);
   });
 
+  it("moves a list item a level in and out again with its tools", async () => {
+    const { save } = renderEditor("- one\n- two");
+    await userEvent.click(textBox());
+    const walker = document.createTreeWalker(textBox(), NodeFilter.SHOW_TEXT);
+    while (walker.nextNode() && walker.currentNode.textContent !== "two");
+    document.getSelection()?.collapse(walker.currentNode, 1);
+    await act(async () => {
+      document.dispatchEvent(new Event("selectionchange"));
+      await Promise.resolve();
+    });
+    await userEvent.click(screen.getByRole("button", { name: "All formatting tools" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Indent item" }));
+    expect(save()).toBe("---\ntitle: one\n---\n\n* one\n  * two");
+    // The first item of its list goes no further in.
+    expect(screen.getByRole("button", { name: "Indent item" })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Outdent item" }));
+    expect(save()).toBe("---\ntitle: one\n---\n\n* one\n* two");
+  });
+
+  it("offers the list item tools only in a list", async () => {
+    renderEditor("Some text");
+
+    await userEvent.click(textBox());
+    await userEvent.click(screen.getByRole("button", { name: "All formatting tools" }));
+
+    expect(screen.getByRole("button", { name: "Indent item" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Outdent item" })).toBeDisabled();
+  });
+
   it("toggles headings on the current block", async () => {
     const { save } = renderEditor("Section");
 

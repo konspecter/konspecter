@@ -576,8 +576,6 @@ export function createTextEditorState(
         ...toolShortcuts(),
         Enter: splitItem,
         "Mod-Enter": toggleTask,
-        "Mod-[": liftListItem(nodes.list_item),
-        "Mod-]": sinkListItem(nodes.list_item),
         Tab: inListItem(sinkListItem(nodes.list_item)),
         "Shift-Tab": inListItem(liftListItem(nodes.list_item)),
         "Shift-Enter": chainCommands(exitCode, insertHardBreak),
@@ -780,6 +778,18 @@ export const toolbarActions: readonly ToolbarAction[] = [
     text: "1.",
     command: toggleList(nodes.ordered_list),
     isActive: (state) => isListActive(state, nodes.ordered_list),
+  },
+  {
+    label: "tool.outdent",
+    text: "⇤",
+    shortcut: "Mod-[",
+    command: liftListItem(nodes.list_item),
+  },
+  {
+    label: "tool.indent",
+    text: "⇥",
+    shortcut: "Mod-]",
+    command: sinkListItem(nodes.list_item),
   },
   {
     label: "tool.codeBlock",

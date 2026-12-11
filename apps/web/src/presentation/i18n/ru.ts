@@ -278,6 +278,8 @@ Map<String, Integer> counts = new HashMap<>();
   "tool.quote": "Цитата",
   "tool.bulletList": "Маркированный список",
   "tool.orderedList": "Нумерованный список",
+  "tool.outdent": "Уменьшить отступ пункта",
+  "tool.indent": "Увеличить отступ пункта",
   "tool.codeBlock": "Блок кода",
   "tool.rule": "Горизонтальная линия",
   "tool.link": "Ссылка",
