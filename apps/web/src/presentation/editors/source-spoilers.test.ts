@@ -3,11 +3,14 @@ import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
 import { createSourceExtensions } from "./MarkdownSourceEditor";
 
+const views: EditorView[] = [];
+
 function sourceWith(doc: string, selection = EditorSelection.cursor(0)) {
   const view = new EditorView({
     state: EditorState.create({ doc, selection, extensions: createSourceExtensions(() => {}) }),
     parent: document.body,
   });
+  views.push(view);
   ensureSyntaxTree(view.state, doc.length, 5000);
   // Decorations follow the finished tree.
   view.dispatch({});
@@ -16,6 +19,8 @@ function sourceWith(doc: string, selection = EditorSelection.cursor(0)) {
 }
 
 afterEach(() => {
+  // A view left alive keeps its parser's timer, which can fire after the test environment is gone.
+  for (const view of views.splice(0)) view.destroy();
   document.body.replaceChildren();
 });
 
