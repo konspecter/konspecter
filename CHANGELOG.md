@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.22.0 — 2026-12-11
+
+- **Secret conspects behind a PIN:** in Settings → Secrets, set a four-digit PIN and list secret
+  tags. A conspect with one of them shows "TOP SECRET" stamps and asks for the PIN before its
+  text, and lists show only its title. **Hide in navigation** takes secret tags and conspects out
+  of the sidebar and the list, so only a search finds them. Only this device's screen hides
+  them: the files, sync and exports keep every word.
+- **Blur a phrase:** select it and press the Blur tool or `⌘⇧H` (`Ctrl+Shift+H` elsewhere). It is
+  saved as `||phrase||` and stays blurred in both editors, the reader and the list until you
+  click or tap it, handy when you stream or share your screen. Other apps show it as it is.
+- **Best matches first:** search results are listed by how well they match, not by edit date.
+  Searching by tags alone still lists the newest first.
+- **Indent list items from the toolbar:** in a list, the text editor's toolbar has **Indent
+  item** and **Outdent item**, for phones, which have no `Tab` key.
+- **Security updates:** the server is built with Go 1.27.5, and the desktop app updates
+  `serde_json`, both for published security fixes.
+
 ## 0.21.1 — 2026-12-03
 
 - **Fast imports again:** importing many `.md` files in the browser or on a phone takes as long
