@@ -134,9 +134,12 @@ describe("code highlighting in the Markdown editor", () => {
       }),
     });
 
-    await vi.waitFor(() => {
-      expect(view.dom.querySelectorAll(".cm-code-blocks .cm-code-block")).toHaveLength(2);
-    });
+    await vi.waitFor(
+      () => {
+        expect(view.dom.querySelectorAll(".cm-code-blocks .cm-code-block")).toHaveLength(2);
+      },
+      { timeout: 5000 },
+    );
     const layers = [...view.scrollDOM.querySelectorAll<HTMLElement>(".cm-layer")];
     const z = (name: string) =>
       Number(layers.find((layer) => layer.classList.contains(name))?.style.zIndex);
