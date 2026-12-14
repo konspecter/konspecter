@@ -40,9 +40,10 @@ so.
    PIN, keeping the tags and the choice, and secret tags do nothing until a new PIN is set on
    any device. That write clears the mark. Against a reset, a device's own later change keeps
    its tags and choice but never its PIN.
-5. **The apps say where to go:** under each PIN prompt, a device that syncs offers "Reset on
-   the site" (the server's `/settings#secrets`); one that does not says Reset to factory
-   settings clears it.
+5. **The apps say where to go:** on a device that syncs, each PIN prompt has a "Forgot the
+   PIN?" link to the server's `/settings#secrets`. A device that does not sync has no reset to
+   offer, so it shows no link; instead, Settings warns when a PIN is saved there that it cannot
+   be restored if lost.
 
 ## Consequences
 

@@ -137,15 +137,17 @@ PIN; the right one shows the conspect until you open another, after which it ask
 show a secret conspect's title, with "Secret" in place of its text, cover and headings. Tick
 **Hide in navigation** and the secret tags and their conspects leave the sidebar and the list
 of conspects: only a search (`#secret`, or words from the title or text) finds them. Once the
-PIN is set, the Secrets settings open with it, and changing it needs the current one. Only the
-app hides secret conspects: the files, sync and exports keep every word.
+PIN is set, the Secrets settings open with it; inside, **Change PIN** and **Disable Secrets** do
+not ask for it again. **Disable Secrets** removes the PIN, so no conspect is secret any more (with
+sync, on every device). The secret tags are kept for when you set a PIN
+again. Only the app hides secret conspects: the files, sync and exports keep every word.
 
 With sync, the Secrets settings sync too, end-to-end encrypted like your conspects: a PIN and
 secret tags set on one device are the same on every device, and the later change wins. Forgot
-the PIN? On a device that syncs, the PIN prompt links to your account's settings on the site,
-where **Reset the secrets PIN** takes it off every device; the secret tags stay, and you set a
-new PIN in Settings → Secrets on any of them. On a device that does not sync, Settings → Reset
-to factory settings clears it.
+the PIN? On a device that syncs, every PIN prompt has a **Forgot the PIN?** link to your
+account's settings on the site, where **Reset the secrets PIN** takes it off every device; the
+secret tags stay, and you set a new PIN in Settings → Secrets on any of them. A device that does
+not sync cannot restore a PIN, so keep it in a safe place: Settings reminds you when you save one.
 
 ![The same conspect in the text editor and in the Markdown source editor](docs/assets/editors.png)
 

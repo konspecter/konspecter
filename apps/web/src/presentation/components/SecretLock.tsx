@@ -132,22 +132,22 @@ export function usePinCheck(pin: PinHash, onUnlock: () => void) {
 }
 
 /**
- * What to do about a forgotten PIN. A device that syncs takes the PIN from
- * the account, so it is reset on the site, for every device (ADR-035); one
- * that does not clears it with a factory reset.
+ * "Forgot the PIN?", on a device that syncs: the PIN comes from the account,
+ * so the link opens the account's settings on the site, where it is reset for
+ * every device (ADR-035). A device that does not sync has nowhere to reset it,
+ * so it shows nothing; Settings warned when the PIN was saved.
  */
 export function ForgotPin({ className }: { className: string }) {
   const { resetPage } = useSecrets();
-  if (resetPage === null) return <p className={className}>{t("secret.forgotHere")}</p>;
+  if (resetPage === null) return null;
   return (
     <p className={className}>
-      {t("secret.forgotSynced")}{" "}
       <button
         type="button"
-        className="link-button secret-reset-link"
+        className="link-button secret-forgot-link"
         onClick={() => void openInBrowser(resetPage).catch(() => undefined)}
       >
-        {t("secret.resetOnSite")}
+        {t("secret.forgot")}
       </button>
     </p>
   );
@@ -205,7 +205,7 @@ export function SecretLock({ title, pin, onUnlock }: SecretLockProps) {
           >
             {t("secret.show")}
           </button>
-          <ForgotPin className="secret-popup-forgot" />
+          <ForgotPin className="secret-forgot" />
         </form>
       </div>
     </article>

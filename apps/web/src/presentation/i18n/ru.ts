@@ -453,12 +453,17 @@ Map<String, Integer> counts = new HashMap<>();
     "Четыре цифры, которые спрашиваются перед секретным конспектом. Задайте его, чтобы пользоваться секретными тегами.",
   "secrets.newPin": "Новый PIN-код",
   "secrets.repeatPin": "Повторите",
-  "secrets.currentPin": "Текущий PIN-код",
   "secrets.setPin": "Задать PIN-код",
   "secrets.changePin": "Сменить PIN-код",
   "secrets.pinsDiffer": "PIN-коды не совпадают.",
-  "secrets.wrongPin": "Это не текущий PIN-код.",
   "secrets.pinSaved": "PIN-код сохранён.",
+  "secrets.pinNoRestore":
+    "Сохраните его в надёжном месте: если вы его потеряете, восстановить его не получится.",
+  "secrets.disable": "Отключить секреты",
+  "secrets.disableHint":
+    "Удаляет PIN-код (с синхронизацией — на всех устройствах): пока он не задан снова, секретных конспектов нет. Секретные теги сохраняются.",
+  "secrets.disableButton": "Отключить",
+  "secrets.disabled": "Секреты отключены.",
   "secrets.locked": "Секретные теги открываются PIN-кодом.",
   "secrets.fold": "Свернуть",
   "secrets.tags": "Секретные теги",
@@ -477,11 +482,7 @@ Map<String, Integer> counts = new HashMap<>();
   "secret.wrongPin": "Неверный PIN-код. Попробуйте ещё раз.",
   "secret.pin": "PIN-код",
   "secret.show": "Показать",
-  "secret.forgotSynced":
-    "Забыли PIN-код? Сбросьте его в настройках аккаунта на сайте: он пропадёт на всех устройствах, и новый можно задать на любом.",
-  "secret.resetOnSite": "Сбросить на сайте",
-  "secret.forgotHere":
-    "Забыли PIN-код? Его сбросит «Настройки → Сброс до заводских настроек» вместе со всем, что приложение хранит здесь.",
+  "secret.forgot": "Забыли PIN-код?",
   "secret.mark": "Секретно",
 
   "ignore.title": "Игнорируемые файлы",

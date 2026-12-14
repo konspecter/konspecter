@@ -420,12 +420,16 @@ source, or delete this conspect when you are done.
     "Four digits, asked before a secret conspect shows. Set one to use secret tags.",
   "secrets.newPin": "New PIN",
   "secrets.repeatPin": "Repeat",
-  "secrets.currentPin": "Current PIN",
   "secrets.setPin": "Set PIN",
   "secrets.changePin": "Change PIN",
   "secrets.pinsDiffer": "The two PINs differ.",
-  "secrets.wrongPin": "That is not the current PIN.",
   "secrets.pinSaved": "The PIN is saved.",
+  "secrets.pinNoRestore": "Keep it in a safe place: if you lose it, it cannot be restored.",
+  "secrets.disable": "Disable Secrets",
+  "secrets.disableHint":
+    "Removes the PIN (with sync, on every device): no conspect is secret until a PIN is set again. The secret tags are kept.",
+  "secrets.disableButton": "Disable",
+  "secrets.disabled": "Secrets are disabled.",
   "secrets.locked": "The secret tags open with the PIN.",
   "secrets.fold": "Fold",
   "secrets.tags": "Secret tags",
@@ -444,11 +448,7 @@ source, or delete this conspect when you are done.
   "secret.wrongPin": "Wrong PIN. Try again.",
   "secret.pin": "PIN",
   "secret.show": "Show",
-  "secret.forgotSynced":
-    "Forgot the PIN? Reset it in your account's settings on the site: every device drops it, and you set a new one on any of them.",
-  "secret.resetOnSite": "Reset on the site",
-  "secret.forgotHere":
-    "Forgot the PIN? Settings → Reset to factory settings clears it, with everything else the app keeps here.",
+  "secret.forgot": "Forgot the PIN?",
   "secret.mark": "Secret",
 
   "ignore.title": "Ignored files",

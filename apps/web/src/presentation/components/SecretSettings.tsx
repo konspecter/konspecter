@@ -2,7 +2,6 @@ import { useId, useState, type SyntheticEvent } from "react";
 import {
   hashPin,
   isPin,
-  pinMatches,
   secretTagName,
   type PinHash,
   type Secrets,
@@ -10,6 +9,7 @@ import {
 import { useErrorMessage } from "../hooks/use-error-message";
 import { t } from "../i18n/i18n";
 import { ForgotPin, PinField, usePinCheck } from "./SecretLock";
+import { useSecrets } from "./secrets";
 
 type SecretSettingsProps = {
   secrets: Secrets;
@@ -19,12 +19,17 @@ type SecretSettingsProps = {
 /**
  * Settings → Secrets (ADR-034): the PIN, the secret tags and whether they are
  * hidden in navigation. Once a PIN is set, the rest opens with it, so that
- * whoever sits at the screen cannot simply untick a tag; changing the PIN
- * asks for the current one.
+ * whoever sits at the screen cannot simply untick a tag. Changing the PIN or
+ * disabling Secrets happens inside, so neither asks for the PIN again.
  */
 export function SecretSettings({ secrets, onSave }: SecretSettingsProps) {
   // Open after the PIN is typed here (or first set), for this visit to Settings.
   const [open, setOpen] = useState(false);
+  // A PIN first set on this visit: without sync, nothing can restore it, so the section says so.
+  const [pinSet, setPinSet] = useState(false);
+  // Secrets disabled on this visit: the section says so above the new PIN.
+  const [disabled, setDisabled] = useState(false);
+  const synced = useSecrets().resetPage !== null;
   const [failure, setFailure] = useState<unknown>(null);
   const failureText = useErrorMessage(failure);
   const save = (next: Secrets): Promise<void> => {
@@ -38,12 +43,23 @@ export function SecretSettings({ secrets, onSave }: SecretSettingsProps) {
   let content;
   if (secrets.pin === null) {
     content = (
-      <NewPin
-        onSave={async (pin) => {
-          await save({ ...secrets, pin });
-          setOpen(true);
-        }}
-      />
+      <>
+        {disabled && (
+          <div className="setting-block">
+            <p role="status" className="setting-hint">
+              {t("secrets.disabled")}
+            </p>
+          </div>
+        )}
+        <NewPin
+          onSave={async (pin) => {
+            await save({ ...secrets, pin });
+            setOpen(true);
+            setPinSet(true);
+            setDisabled(false);
+          }}
+        />
+      </>
     );
   } else if (!open) {
     content = (
@@ -57,6 +73,13 @@ export function SecretSettings({ secrets, onSave }: SecretSettingsProps) {
   } else {
     content = (
       <>
+        {pinSet && !synced && (
+          <div className="setting-block">
+            <p role="status" className="setting-hint secret-pin-warning">
+              {t("secrets.pinSaved")} {t("secrets.pinNoRestore")}
+            </p>
+          </div>
+        )}
         <SecretTags
           tags={secrets.tags}
           onChange={(tags) => {
@@ -69,7 +92,15 @@ export function SecretSettings({ secrets, onSave }: SecretSettingsProps) {
             save({ ...secrets, hidden }).catch(() => undefined);
           }}
         />
-        <ChangePin pin={secrets.pin} onSave={(pin) => save({ ...secrets, pin })} />
+        <ChangePin synced={synced} onSave={(pin) => save({ ...secrets, pin })} />
+        <DisableSecrets
+          onDisable={async () => {
+            await save({ ...secrets, pin: null });
+            setOpen(false);
+            setPinSet(false);
+            setDisabled(true);
+          }}
+        />
         <div className="setting setting-row">
           <span className="setting-label">{t("secrets.locked")}</span>
           <div className="setting-control">
@@ -111,9 +142,13 @@ function Unlock({ pin, onUnlock }: { pin: PinHash; onUnlock: () => void }) {
   return (
     <div className="setting setting-row">
       <span className="setting-label">{t("secrets.locked")}</span>
-      <p id={hintId} className="setting-hint" role={field.wrong ? "alert" : undefined}>
-        {field.wrong ? t("secret.wrongPin") : t("secret.enterPin")}
-      </p>
+      {/* One hint cell for both lines: the row's grid has room for a single hint. */}
+      <div className="setting-hint secret-unlock-hint">
+        <p id={hintId} role={field.wrong ? "alert" : undefined}>
+          {field.wrong ? t("secret.wrongPin") : t("secret.enterPin")}
+        </p>
+        <ForgotPin className="secret-forgot" />
+      </div>
       <div className="setting-control">
         <PinField
           label={t("secrets.pin")}
@@ -124,7 +159,6 @@ function Unlock({ pin, onUnlock }: { pin: PinHash; onUnlock: () => void }) {
           describedBy={hintId}
         />
       </div>
-      <ForgotPin className="setting-hint" />
     </div>
   );
 }
@@ -181,30 +215,34 @@ function NewPin({ onSave }: { onSave: (pin: PinHash) => Promise<void> }) {
   );
 }
 
-/** A new PIN in place of the current one, which has to be typed first. */
-function ChangePin({ pin, onSave }: { pin: PinHash; onSave: (pin: PinHash) => Promise<void> }) {
-  const [current, setCurrent] = useState("");
+/**
+ * A new PIN in place of the current one, typed twice. The section is open
+ * only after the current PIN, so it is not asked again. Without sync, the
+ * saved PIN comes with a warning: nothing can restore it.
+ */
+function ChangePin({
+  synced,
+  onSave,
+}: {
+  synced: boolean;
+  onSave: (pin: PinHash) => Promise<void>;
+}) {
+  const labelId = useId();
   const [next, setNext] = useState("");
   const [repeat, setRepeat] = useState("");
-  const [problem, setProblem] = useState<"wrong" | "differ" | null>(null);
+  const [differ, setDiffer] = useState(false);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const submit = (event: SyntheticEvent) => {
     event.preventDefault();
     if (next !== repeat) {
-      setProblem("differ");
+      setDiffer(true);
       return;
     }
     setBusy(true);
     void (async () => {
       try {
-        if (!(await pinMatches(current, pin))) {
-          setProblem("wrong");
-          setCurrent("");
-          return;
-        }
         await onSave(await hashPin(next));
-        setCurrent("");
         setNext("");
         setRepeat("");
         setSaved(true);
@@ -217,38 +255,73 @@ function ChangePin({ pin, onSave }: { pin: PinHash; onSave: (pin: PinHash) => Pr
   };
   const typed = (set: (value: string) => void) => (value: string) => {
     set(value);
-    setProblem(null);
+    setDiffer(false);
     setSaved(false);
   };
-  const hint =
-    problem === "wrong"
-      ? t("secrets.wrongPin")
-      : problem === "differ"
-        ? t("secrets.pinsDiffer")
-        : saved
-          ? t("secrets.pinSaved")
-          : null;
+  const hint = differ
+    ? t("secrets.pinsDiffer")
+    : saved
+      ? synced
+        ? t("secrets.pinSaved")
+        : `${t("secrets.pinSaved")} ${t("secrets.pinNoRestore")}`
+      : null;
   return (
-    <form className="setting setting-row" onSubmit={submit}>
-      <span className="setting-label">{t("secrets.changePin")}</span>
+    <form className="setting setting-row" aria-labelledby={labelId} onSubmit={submit}>
+      <span id={labelId} className="setting-label">
+        {t("secrets.changePin")}
+      </span>
       {hint !== null && (
-        <p className="setting-hint" role={problem ? "alert" : "status"}>
+        <p
+          className={saved && !synced ? "setting-hint secret-pin-warning" : "setting-hint"}
+          role={differ ? "alert" : "status"}
+        >
           {hint}
         </p>
       )}
       <div className="setting-control pin-fields">
-        <PinField label={t("secrets.currentPin")} value={current} onChange={typed(setCurrent)} />
         <PinField label={t("secrets.newPin")} value={next} onChange={typed(setNext)} />
         <PinField label={t("secrets.repeatPin")} value={repeat} onChange={typed(setRepeat)} />
-        <button
-          type="submit"
-          className="button"
-          disabled={busy || !isPin(current) || !isPin(next) || !isPin(repeat)}
-        >
+        <button type="submit" className="button" disabled={busy || !isPin(next) || !isPin(repeat)}>
           {t("secrets.changePin")}
         </button>
       </div>
     </form>
+  );
+}
+
+/**
+ * Disable Secrets: the PIN is removed (the section is open only after it).
+ * Without it no secret tag does anything, so no conspect is secret; the tags
+ * and the choice are kept for a PIN set later. The change syncs like any other
+ * here, so every device drops the PIN too (ADR-035).
+ */
+function DisableSecrets({ onDisable }: { onDisable: () => Promise<void> }) {
+  const hintId = useId();
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="setting setting-row">
+      <span className="setting-label">{t("secrets.disable")}</span>
+      <p id={hintId} className="setting-hint">
+        {t("secrets.disableHint")}
+      </p>
+      <div className="setting-control">
+        <button
+          type="button"
+          className="button button-danger"
+          aria-describedby={hintId}
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            // A failed save is reported by the section; the row stays to try again.
+            onDisable().catch(() => {
+              setBusy(false);
+            });
+          }}
+        >
+          {t("secrets.disableButton")}
+        </button>
+      </div>
+    </div>
   );
 }
 

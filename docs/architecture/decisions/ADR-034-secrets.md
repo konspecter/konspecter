@@ -23,9 +23,11 @@ It is about the screen only: the files are not to change.
    after it.
 3. **The PIN is four digits, kept as a salted SHA-256 hash** (`domain/secret/secrets.ts`). It
    guards the screen, not the data: anyone with the device's storage or the files reads the
-   notes, and 10,000 PINs are quickly tried. Changing it asks for the current one; once set,
-   the Secrets settings open only with it, so a tag cannot simply be removed to read a note.
-   Forgetting it leaves Reset to factory settings.
+   notes, and 10,000 PINs are quickly tried. Once set, the Secrets settings open only with it,
+   so a tag cannot simply be removed to read a note. Inside, **Change PIN** (typed twice) and
+   **Disable Secrets** do not ask for it again: opening the section was the check. Disabling
+   removes the PIN; the tags and the choice stay, doing nothing until a PIN is set again (with sync, every device drops it:
+   [ADR-035](ADR-035-synced-secrets.md)). Forgetting it leaves Reset to factory settings.
 4. **A locked note is never rendered.** The note page puts `SecretLock` in its place: a cover
    of pale red "TOP SECRET" stamps in even, staggered rows (one SVG tile repeated as the
    background of a layer turned once, so they rise from bottom left to top right) and a popup

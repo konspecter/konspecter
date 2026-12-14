@@ -3204,15 +3204,28 @@ kbd {
   object-fit: cover;
 }
 
-/* What to do about a forgotten PIN, small under the PIN popup's button. */
-.secret-popup-forgot {
+/* "Forgot the PIN?" (a device that syncs), small under the PIN popup's button and the Settings hint. */
+.secret-forgot {
   margin: 0;
-  color: var(--color-muted);
   font-size: 13px;
-  text-align: center;
 }
 
-.secret-reset-link {
+.secret-forgot-link {
   color: var(--color-accent);
   text-decoration: underline;
+}
+
+/* Settings → Secrets, locked: "Enter the PIN", then "Forgot the PIN?" under it. */
+.secret-unlock-hint {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.secret-unlock-hint > p {
+  margin: 0;
+}
+
+/* A PIN saved without sync: nothing can restore it. */
+.secret-pin-warning {
+  color: var(--color-danger);
 }

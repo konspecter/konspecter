@@ -2066,10 +2066,10 @@ describe("secrets", () => {
     expect(await screen.findByRole("heading", { name: "Secret conspect" })).toBeInTheDocument();
   });
 
-  it("tells a device that does not sync how to clear a forgotten PIN", async () => {
+  it("offers no PIN reset on a device that does not sync", async () => {
     renderApp(await storeWithSecret(), "/conspects/diary", await secretSettings());
-    expect(await screen.findByText(/Reset to factory settings clears it/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Reset on the site" })).not.toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Secret conspect" });
+    expect(screen.queryByText("Forgot the PIN?")).not.toBeInTheDocument();
   });
 
   it("does nothing without a PIN", async () => {
@@ -2135,6 +2135,10 @@ describe("secrets", () => {
     await userEvent.click(within(group).getByRole("button", { name: "Set PIN" }));
 
     const tag = await within(group).findByRole("textbox", { name: "Secret tag" });
+    // Without sync, nothing can restore the PIN: the section says so.
+    expect(within(group).getByRole("status")).toHaveTextContent(
+      "The PIN is saved. Keep it in a safe place: if you lose it, it cannot be restored.",
+    );
     await userEvent.type(tag, "two#tags{Enter}");
     expect(within(group).getByRole("alert")).toHaveTextContent("Write one tag");
     await userEvent.clear(tag);
@@ -2152,11 +2156,15 @@ describe("secrets", () => {
     // Folded again, the tags open only with the PIN.
     await userEvent.click(within(group).getByRole("button", { name: "Fold" }));
     expect(within(group).queryByRole("list", { name: "Secret tags" })).not.toBeInTheDocument();
+    expect(within(group).getByLabelText("PIN")).toHaveAccessibleDescription(
+      "Enter the PIN to show it.",
+    );
+    expect(within(group).queryByText("Forgot the PIN?")).not.toBeInTheDocument();
     await userEvent.type(within(group).getByLabelText("PIN"), "1234");
     expect(await within(group).findByRole("list", { name: "Secret tags" })).toBeInTheDocument();
   });
 
-  it("changes the PIN only with the current one", async () => {
+  it("changes the PIN inside the open section, without asking for it again", async () => {
     const store = await newStore();
     const settings = await secretSettings();
     render(
@@ -2170,18 +2178,52 @@ describe("secrets", () => {
     );
     const group = screen.getByRole("region", { name: "Secrets" });
     await userEvent.type(within(group).getByLabelText("PIN"), "1234");
-    const current = await within(group).findByLabelText("Current PIN");
-    await userEvent.type(current, "0000");
-    await userEvent.type(within(group).getByLabelText("New PIN"), "5678");
-    await userEvent.type(within(group).getByLabelText("Repeat"), "5678");
-    await userEvent.click(within(group).getByRole("button", { name: "Change PIN" }));
-    expect(await within(group).findByRole("alert")).toHaveTextContent("not the current PIN");
+    const form = await within(group).findByRole("form", { name: "Change PIN" });
+    expect(within(form).queryByLabelText("Current PIN")).not.toBeInTheDocument();
+    await userEvent.type(within(form).getByLabelText("New PIN"), "5678");
+    await userEvent.type(within(form).getByLabelText("Repeat"), "5679");
+    await userEvent.click(within(form).getByRole("button", { name: "Change PIN" }));
+    expect(await within(form).findByRole("alert")).toHaveTextContent("The two PINs differ.");
 
-    await userEvent.type(current, "1234");
-    await userEvent.click(within(group).getByRole("button", { name: "Change PIN" }));
-    expect(await within(group).findByRole("status")).toHaveTextContent("The PIN is saved.");
+    await userEvent.clear(within(form).getByLabelText("Repeat"));
+    await userEvent.type(within(form).getByLabelText("Repeat"), "5678");
+    await userEvent.click(within(form).getByRole("button", { name: "Change PIN" }));
+    expect(await within(form).findByRole("status")).toHaveTextContent(
+      "The PIN is saved. Keep it in a safe place: if you lose it, it cannot be restored.",
+    );
     const { pin } = (await store.loadSettings()).secrets;
     expect(pin && (await pinMatches("5678", pin))).toBe(true);
+  });
+
+  it("disables Secrets inside the open section, keeping the tags", async () => {
+    const store = await storeWithSecret();
+    const settings = await secretSettings({ hidden: true });
+    await store.saveSettings(settings);
+    render(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <App
+          store={store}
+          initialSettings={settings}
+          saveSettings={(next) => store.saveSettings(next)}
+        />
+      </MemoryRouter>,
+    );
+    const group = screen.getByRole("region", { name: "Secrets" });
+    await userEvent.type(within(group).getByLabelText("PIN"), "1234");
+    await userEvent.click(await within(group).findByRole("button", { name: "Disable" }));
+    expect(await within(group).findByRole("status")).toHaveTextContent("Secrets are disabled.");
+    expect(within(group).getByRole("button", { name: "Set PIN" })).toBeInTheDocument();
+    await waitFor(async () => {
+      expect((await store.loadSettings()).secrets).toMatchObject({
+        pin: null,
+        tags: ["secret"],
+        hidden: true,
+      });
+    });
+
+    // No PIN, so nothing is secret: the conspect is back in navigation and opens as usual.
+    await userEvent.click(await within(sidebar()).findByRole("link", { name: "Diary" }));
+    expect(await textEditor()).toHaveTextContent("My words");
   });
 });
 
@@ -2855,8 +2897,7 @@ describe("sync", () => {
     });
 
     expect(await screen.findByRole("heading", { name: "Secret conspect" })).toBeInTheDocument();
-    expect(screen.getByText(/Reset it in your account's settings on the site/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Reset on the site" }));
+    await userEvent.click(screen.getByRole("button", { name: "Forgot the PIN?" }));
     expect(open).toHaveBeenCalledWith(
       "https://sync.example.com/settings#secrets",
       "_blank",
@@ -2867,6 +2908,7 @@ describe("sync", () => {
     // Hidden in navigation here: the change is stamped and goes to the account.
     await userEvent.click(within(sidebar()).getByRole("link", { name: "Settings" }));
     const group = await screen.findByRole("region", { name: "Secrets" });
+    expect(within(group).getByRole("button", { name: "Forgot the PIN?" })).toBeInTheDocument();
     await userEvent.type(within(group).getByLabelText("PIN"), "1234");
     await userEvent.click(
       await within(group).findByRole("checkbox", { name: "Hide in navigation" }),
@@ -2874,6 +2916,19 @@ describe("sync", () => {
     await act(() => sync.syncNow());
     expect(server.secretsInside).toMatchObject({ tags: ["secret"], hidden: true });
     expect(server.secretsInside?.updated).not.toBe("2026-12-14T10:00:00.000Z");
+
+    // With sync the site resets a lost PIN, so a new one comes without a warning.
+    const change = within(group).getByRole("form", { name: "Change PIN" });
+    await userEvent.type(within(change).getByLabelText("New PIN"), "5678");
+    await userEvent.type(within(change).getByLabelText("Repeat"), "5678");
+    await userEvent.click(within(change).getByRole("button", { name: "Change PIN" }));
+    expect(await within(change).findByRole("status")).toHaveTextContent(/^The PIN is saved\.$/);
+
+    // Disabled here, the PIN leaves the account, and so every device.
+    await userEvent.click(within(group).getByRole("button", { name: "Disable" }));
+    expect(await within(group).findByRole("status")).toHaveTextContent("Secrets are disabled.");
+    await act(() => sync.syncNow());
+    expect(server.secretsInside).toMatchObject({ pin: null, tags: ["secret"], hidden: true });
   });
 
   it("offers sync on the mobile app's welcome, opening settings on it", async () => {

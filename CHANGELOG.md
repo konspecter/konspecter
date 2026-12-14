@@ -6,8 +6,12 @@
   **Hide in navigation**) are the same on all your devices, end-to-end encrypted like your
   conspects. Set the PIN once and every device asks for it.
 - **Reset a forgotten PIN on the site:** in your account's settings, **Reset the secrets PIN**
-  takes it off every device; the secret tags stay, and you set a new PIN on any device. The
-  PIN prompt in the apps says where to go.
+  takes it off every device; the secret tags stay, and you set a new PIN on any device. On a
+  device that syncs, every PIN prompt has a **Forgot the PIN?** link straight there; without
+  sync, a PIN cannot be restored, and Settings says so when you save one.
+- **Disable Secrets:** in Settings → Secrets, opened with the PIN, one button removes it. No
+  conspect is secret until a PIN is set again, and the secret tags are kept for then. With sync, every
+  device drops the PIN too.
 
 ## 0.22.0 — 2026-12-11
 
