@@ -2715,6 +2715,8 @@ kbd {
   position: relative;
   grid-row: 1;
   grid-column: 1 / -1;
+  /* At the row's bottom, by the island: the editor's tools stand taller. */
+  align-self: end;
   display: flex;
   align-items: center;
   padding: 0 6px;
@@ -2832,11 +2834,12 @@ kbd {
 }
 
 /*
- * The open editor's tools: a little island of their own, its one button over
- * Settings (as wide as the island is high, so the two line up), or at the
- * screen's right edge while the search is open, and above it
- * every tool in a column, a vertical island too. The column scrolls when the
- * window is too short (the soft keyboard is up).
+ * The open editor's tools: a little island of their own over Settings (as wide
+ * as the island is high, so the two line up), or at the screen's right edge
+ * while the search is open. It stands up, two buttons high: the tool in
+ * effect, which opens above it every tool in a column, a vertical island too,
+ * and under it Edit. The column scrolls when the window is too short (the soft
+ * keyboard is up).
  */
 .island-editor-slot {
   grid-row: 1;
@@ -2863,9 +2866,13 @@ kbd {
 
 .island-editor {
   position: relative;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   width: var(--island-height);
+  height: var(--island-editor-height);
 }
 
 .island-tool {
@@ -2874,6 +2881,12 @@ kbd {
 }
 
 .island-tool[data-pressed="true"] {
+  color: var(--color-fg);
+}
+
+/* Edit, while it is on: lit like an open button of the island. */
+.island-edit[aria-pressed="true"] {
+  background: var(--color-hover);
   color: var(--color-fg);
 }
 
@@ -2923,11 +2936,19 @@ kbd {
     --island-margin: 12px;
     /* What the island covers at the bottom of the page. */
     --island-space: calc(var(--island-height) + 2 * var(--island-margin));
+    /* The editor's tools: two 44px buttons, 4px apart, as far from its edges as from the island's. */
+    --island-editor-height: calc(2 * var(--island-height) - 8px);
   }
 
   /* With the row above it (the search, the editor's tools), the island covers that much more. */
-  .app:has(.island-search, .island-editor) {
+  .app:has(.island-search) {
     --island-space: calc(2 * var(--island-height) + 12px + 2 * var(--island-margin));
+  }
+
+  .app:has(.island-editor) {
+    --island-space: calc(
+      var(--island-height) + var(--island-editor-height) + 12px + 2 * var(--island-margin)
+    );
   }
 
   /* The full-screen sidebar is no place for the editor's tools (kept in place, for `coveredBelow`). */

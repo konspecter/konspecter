@@ -61,6 +61,16 @@ export function NewNoteIcon() {
   );
 }
 
+/** A pencil, writing down to the left: Edit. */
+export function PencilIcon() {
+  return (
+    <Icon>
+      <path d="M16.2 4.3a2.1 2.1 0 0 1 3 3L8 18.5l-4 1 1-4z" />
+      <path d="M14.2 6.3l3 3" />
+    </Icon>
+  );
+}
+
 export function PlusIcon() {
   return (
     <Icon>

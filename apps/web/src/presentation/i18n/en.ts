@@ -238,6 +238,8 @@ source, or delete this conspect when you are done.
   "editor.allTools": "All formatting tools",
   "editor.showTools": "Show all formatting tools",
   "editor.foldTools": "Fold the toolbar",
+  "editor.edit": "Edit",
+  "editor.editHint": "Type in the text; when off, it can still be selected and formatted",
   "editor.linkTitle": "Add a link",
   "editor.linkAddress": "Link address",
   "editor.linkAdd": "Add link",

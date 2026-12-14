@@ -13,7 +13,7 @@ import {
   type FocusEvent,
   type ReactNode,
 } from "react";
-import { ChevronIcon, CopyIcon, ExternalIcon } from "@konspecter/ui/icons";
+import { ChevronIcon, CopyIcon, ExternalIcon, PencilIcon } from "@konspecter/ui/icons";
 import { OUTLINE_DEPTH } from "../../domain/document/outline";
 import { openInBrowser } from "../../infrastructure/desktop/desktop";
 import { reportError } from "../app/errors";
@@ -117,6 +117,7 @@ const LINK_KEYS = "Mod+K";
 
 const TOOLBAR_KEY = "konspecter.toolbar";
 const LAST_TOOL_KEY = "konspecter.toolbar.last";
+const EDITING_KEY = "konspecter.toolbar.editing";
 
 /** The toolbar starts folded unless it was last unfolded on this device. */
 function initialFolded(): boolean {
@@ -132,6 +133,23 @@ function rememberFolded(folded: boolean): void {
     localStorage.setItem(TOOLBAR_KEY, folded ? "folded" : "open");
   } catch {
     // A per-device convenience; without storage the toolbar starts folded.
+  }
+}
+
+/** Small screens: whether the text takes typing (Edit), on unless turned off on this device. */
+function initialEditing(): boolean {
+  try {
+    return localStorage.getItem(EDITING_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function rememberEditing(editing: boolean): void {
+  try {
+    localStorage.setItem(EDITING_KEY, editing ? "on" : "off");
+  } catch {
+    // A per-device convenience; without storage the text always takes typing.
   }
 }
 
@@ -301,7 +319,8 @@ function shownAddress(href: string): string {
  * positioned absolutely, so it never takes space or shifts the text, and it
  * folds to a single tool and its toggle. Small screens have no margin for it:
  * there a bar of its own over the island's Settings button holds the tool a
- * folded toolbar would show, and pressing it opens every tool (`IslandTools`).
+ * folded toolbar would show, and pressing it opens every tool (`IslandTools`);
+ * under it, Edit turns typing in the text on and off.
  */
 export const TextEditor = memo(function TextEditor({
   initialDoc,
@@ -348,6 +367,11 @@ export const TextEditor = memo(function TextEditor({
     null,
   );
   const [folded, setFolded] = useState(initialFolded);
+  // Small screens: Edit off keeps the keyboard away (a conspect opened to write in has it on);
+  // the text can still be selected and formatted.
+  const [editing, setEditing] = useState(() => autoFocus || initialEditing());
+  const editable = !narrow || editing;
+  const editableRef = useRef(editable);
   const [lastUsed, setLastUsed] = useState(initialLastUsed);
   /** The link dialog is open, asking for the selection's address. */
   const [linking, setLinking] = useState(false);
@@ -369,6 +393,7 @@ export const TextEditor = memo(function TextEditor({
     if (!mount || !container) return;
     const view: EditorView = new EditorView(mount, {
       state: initialState,
+      editable: () => editableRef.current,
       attributes: {
         class: "markdown text-editor-content",
         role: "textbox",
@@ -439,6 +464,11 @@ export const TextEditor = memo(function TextEditor({
       viewRef.current = null;
     };
   }, [initialState, initialFocus, noteToolUsed, arrive]);
+
+  useEffect(() => {
+    editableRef.current = editable;
+    viewRef.current?.setProps({});
+  }, [editable]);
 
   // While the text is still laid out: the effect above ends after it is gone.
   useLayoutEffect(
@@ -612,6 +642,20 @@ export const TextEditor = memo(function TextEditor({
     else setLinking(true);
   }
 
+  /** Edit, on small screens: on, the caret is back in the text with the keyboard; off, both go. */
+  function toggleEditing() {
+    const next = !editing;
+    setEditing(next);
+    rememberEditing(next);
+    const view = viewRef.current;
+    if (!view) return;
+    // Now, while the tap still counts as one: a phone brings up its keyboard only then.
+    editableRef.current = next;
+    view.setProps({});
+    if (next) view.focus();
+    else view.dom.blur();
+  }
+
   function applyTool(tool: Tool) {
     noteToolUsed(tool.id);
     if (tool.command) run(tool.command);
@@ -721,7 +765,13 @@ export const TextEditor = memo(function TextEditor({
       )}
       {narrow ? (
         <InIsland>
-          <IslandTools tools={tools} pinned={pinned} onUse={applyTool} />
+          <IslandTools
+            tools={tools}
+            pinned={pinned}
+            onUse={applyTool}
+            editing={editing}
+            onEdit={toggleEditing}
+          />
         </InIsland>
       ) : (
         <div
@@ -789,16 +839,21 @@ function ToolButton({ tool, onUse }: { tool: Tool; onUse: () => void }) {
  * The toolbar on small screens: a little island of its own over the island's
  * Settings button, with one button showing the tool a folded toolbar would
  * show; pressing it opens every tool in a column above it, growing up out of
- * a circle, and using one, or tapping elsewhere, closes them again.
+ * a circle, and using one, or tapping elsewhere, closes them again. Under it,
+ * Edit (a pencil) turns typing in the text on and off; it opens nothing.
  */
 function IslandTools({
   tools,
   pinned,
   onUse,
+  editing,
+  onEdit,
 }: {
   tools: readonly Tool[];
   pinned: Tool | undefined;
   onUse: (tool: Tool) => void;
+  editing: boolean;
+  onEdit: () => void;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -835,6 +890,23 @@ function IslandTools({
         }}
       >
         {pinned?.content}
+      </button>
+      <button
+        type="button"
+        className="island-button island-tool island-edit"
+        aria-label={t("editor.edit")}
+        title={t("editor.editHint")}
+        aria-pressed={editing}
+        // Keep the editor's selection when the button is tapped.
+        onMouseDown={(event) => {
+          event.preventDefault();
+        }}
+        onClick={() => {
+          setOpen(false);
+          onEdit();
+        }}
+      >
+        <PencilIcon />
       </button>
       {toolbarRendered && (
         <div

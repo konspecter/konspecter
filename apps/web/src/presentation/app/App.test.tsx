@@ -4190,6 +4190,56 @@ describe("small screens", () => {
     expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
   });
 
+  it("turns typing in the text on and off with Edit, leaving the tools to work either way", async () => {
+    renderApp(await storeWithNotes(), "/conspects/maps");
+    const editor = await textEditor();
+    const bar = editorBar();
+    // Under the tool in effect, a toggle that opens nothing.
+    const tools = within(bar).getByRole("button", { name: "Formatting" });
+    const edit = within(bar).getByRole("button", { name: "Edit" });
+    expect(within(bar).getAllByRole("button")).toEqual([tools, edit]);
+    expect(edit).not.toHaveAttribute("aria-expanded");
+    expect(edit).toHaveAttribute("aria-pressed", "true");
+    expect(editor).toHaveAttribute("contenteditable", "true");
+
+    await userEvent.click(editor);
+    caretAtEnd(editor);
+    await userEvent.click(edit);
+    expect(edit).toHaveAttribute("aria-pressed", "false");
+    expect(editor).toHaveAttribute("contenteditable", "false");
+    expect(editor).not.toHaveFocus();
+    expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
+    expect(localStorage.getItem("konspecter.toolbar.editing")).toBe("off");
+
+    // The formatting tools still apply where the caret was.
+    await userEvent.click(tools);
+    await userEvent.click(
+      within(within(bar).getByRole("toolbar", { name: "Formatting" })).getByRole("button", {
+        name: "Heading",
+      }),
+    );
+    expect(editor.querySelector("h2")).toHaveTextContent("Buckets.");
+    expect(editor).toHaveAttribute("contenteditable", "false");
+
+    // On again: the caret is back in the text.
+    await userEvent.click(edit);
+    expect(edit).toHaveAttribute("aria-pressed", "true");
+    expect(editor).toHaveAttribute("contenteditable", "true");
+    expect(editor).toHaveFocus();
+    expect(localStorage.getItem("konspecter.toolbar.editing")).toBe("on");
+  });
+
+  it("opens a conspect with Edit off once it was turned off on this device", async () => {
+    localStorage.setItem("konspecter.toolbar.editing", "off");
+    renderApp(await storeWithNotes(), "/conspects/maps");
+    const editor = await textEditor();
+    expect(within(editorBar()).getByRole("button", { name: "Edit" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(editor).toHaveAttribute("contenteditable", "false");
+  });
+
   it("groups a tag's list by the tags below it, each a link to its own list", async () => {
     const store = await newStore();
     await store.put(createNote("# Basics\n\n#java", daysAgo(1), "basics"));

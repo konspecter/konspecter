@@ -260,6 +260,8 @@ Map<String, Integer> counts = new HashMap<>();
   "editor.allTools": "Все инструменты форматирования",
   "editor.showTools": "Показать все инструменты форматирования",
   "editor.foldTools": "Свернуть панель",
+  "editor.edit": "Правка",
+  "editor.editHint": "Печатать в тексте; когда выключено, его можно выделять и форматировать",
   "editor.linkTitle": "Добавить ссылку",
   "editor.linkAddress": "Адрес ссылки",
   "editor.linkAdd": "Добавить",

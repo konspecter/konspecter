@@ -233,6 +233,10 @@ the two share one row across the screen, the bar at its right edge. The bar's on
 the formatting you are in (or the last one you used), and tapping it opens every formatting
 tool above it: a circle fades in just above the bar and grows up into a column, then the tools
 fade in; it closes the same way backwards.
+Under it, the pencil (**Edit**) turns typing on and off. Turned off, tapping the text to read,
+scroll or follow a link never brings up the keyboard; you can still select text and format it
+with every tool. Turned on again, the caret is back where it was, with the keyboard. The phone
+remembers your choice; a new conspect always opens with Edit on.
 
 The back button (or the back gesture) works inside the app: it closes an open search, the
 sidebar or a dialog, then goes back to the page you came from, and from a conspect back to the
