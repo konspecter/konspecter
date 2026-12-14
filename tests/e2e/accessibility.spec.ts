@@ -106,7 +106,8 @@ test("no screen overflows sideways on a phone", async ({ browser }) => {
   expect(row.x).toBeCloseTo(16, 0);
   expect(barBox.x + barBox.width).toBeCloseTo(360 - 16, 0);
   expect(row.x + row.width).toBeLessThan(barBox.x);
-  expect(barBox.y + barBox.height / 2).toBeCloseTo(row.y + row.height / 2, 0);
+  // The bar stands taller than the search (Edit under the tool), their bottoms in line.
+  expect(barBox.y + barBox.height).toBeCloseTo(row.y + row.height, 0);
   expect(barBox.y + barBox.height).toBeLessThan(islandBox?.y ?? 0);
   expect(await overflow(), "island search").toBeLessThanOrEqual(0);
   expect(await audit(page), "island search").toEqual([]);
