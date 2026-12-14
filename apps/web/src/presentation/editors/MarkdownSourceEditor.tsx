@@ -42,11 +42,14 @@ import { continueWrappedItem } from "./source-lists";
 import { sourceEditorMarks, tagAtCaret } from "./source-marks";
 import { sourceSpoilers, spoilerSyntax, toggleSpoiler } from "./source-spoilers";
 import { deleteWordBackward } from "./source-words";
+import { asksBeforeDeleting, isDeletion, type AskDelete } from "./delete-confirm";
 import { CaretTagSuggestions } from "../components/TagSuggestions";
+import { useDeleteConfirm } from "../hooks/use-delete-confirm";
 import { useTagCompletion, type TagTyping } from "../hooks/use-tag-completion";
 import { t } from "../i18n/i18n";
 import { TITLE_MAX_LENGTH } from "./text-editor-setup";
 import { parseDocument } from "../../domain/document/document";
+import { countWords } from "../../domain/document/stats";
 import { documentHeadings } from "../../domain/document/outline";
 import { withSavedDates, type Note } from "../../domain/note/note";
 import { findMatches, type Match } from "../../domain/search/find";
@@ -256,6 +259,36 @@ function moving(command: Command, direction: -1 | 1): Command {
   };
 }
 
+/**
+ * Backspace or Delete over a selection of many words (`asksBeforeDeleting`,
+ * counted over every range) asks first, so a selection made without noticing
+ * is not lost: the text is deleted only when `ask` answers yes. Ahead of every
+ * key of the editor's own.
+ */
+export function confirmingDeletes(ask: AskDelete) {
+  const guard = (event: Event, view: EditorView): boolean => {
+    const { state } = view;
+    if (state.readOnly || !isDeletion(event)) return false;
+    const words = state.selection.ranges.reduce(
+      (sum, range) => sum + countWords(state.sliceDoc(range.from, range.to)),
+      0,
+    );
+    if (!asksBeforeDeleting(words)) return false;
+    event.preventDefault();
+    ask(words, (deleting) => {
+      if (deleting) {
+        view.dispatch(view.state.replaceSelection(""), {
+          userEvent: "delete.selection",
+          scrollIntoView: true,
+        });
+      }
+      view.focus();
+    });
+    return true;
+  };
+  return Prec.highest(EditorView.domEventHandlers({ keydown: guard, beforeinput: guard }));
+}
+
 export function createSourceExtensions(
   onChange: (value: string) => void,
   {
@@ -264,6 +297,7 @@ export function createSourceExtensions(
     onFindCount,
     onTagTyping,
     onKey,
+    askDelete,
   }: {
     titleFromFirstLine?: boolean;
     onSelectionChange?: (caret: Caret) => void;
@@ -272,10 +306,13 @@ export function createSourceExtensions(
     onTagTyping?: (typing: TagTyping | null) => void;
     /** A key, before the editor's own handling; true when it was taken. */
     onKey?: (event: KeyboardEvent) => boolean;
+    /** Asked before a selection of many words is deleted (see `confirmingDeletes`). */
+    askDelete?: AskDelete;
   } = {},
 ) {
   return [
     Prec.highest(EditorView.domEventHandlers({ keydown: (event) => onKey?.(event) ?? false })),
+    ...(askDelete ? [confirmingDeletes(askDelete)] : []),
     ...(titleFromFirstLine ? [Prec.high(keymap.of([{ key: "Enter", run: firstLineTitle }]))] : []),
     // Ahead of the Markdown keymap's Enter, which continues lists only from an item's first line.
     Prec.high(keymap.of([{ key: "Enter", run: continueWrappedItem }])),
@@ -419,6 +456,7 @@ export const MarkdownSourceEditor = memo(function MarkdownSourceEditor({
   const autoFocusRef = useRef(autoFocus || initialSelection?.focused === true);
   const titleFromFirstLineRef = useRef(titleFromFirstLine);
   const [tagTyping, setTagTyping] = useState<TagTyping | null>(null);
+  const { ask: askDelete, dialog: deleteDialog } = useDeleteConfirm();
   // The keys of the tag suggestions, before the editor's own.
   const tagKeys = useRef<(event: KeyboardEvent) => boolean>(() => false);
 
@@ -451,6 +489,7 @@ export const MarkdownSourceEditor = memo(function MarkdownSourceEditor({
             onFindCount: (count) => onFindCountRef.current?.(count),
             onTagTyping: setTagTyping,
             onKey: (event) => tagKeys.current(event),
+            askDelete,
           },
         ),
       }),
@@ -472,7 +511,7 @@ export const MarkdownSourceEditor = memo(function MarkdownSourceEditor({
       view.destroy();
       viewRef.current = null;
     };
-  }, []);
+  }, [askDelete]);
 
   // While the text is still laid out: the effect above ends after it is gone.
   useLayoutEffect(
@@ -562,6 +601,7 @@ export const MarkdownSourceEditor = memo(function MarkdownSourceEditor({
     <>
       <div ref={mountRef} className="markdown-source" />
       <CaretTagSuggestions completion={tagCompletion} at={tagListAt} />
+      {deleteDialog}
     </>
   );
 });

@@ -15,6 +15,9 @@ RUN pnpm install --frozen-lockfile --filter "@konspecter/web..."
 # A sync server to suggest when the host names none (apps/web/.env.example).
 ARG VITE_KONSPECTER_SERVER_URL=
 ENV VITE_KONSPECTER_SERVER_URL=${VITE_KONSPECTER_SERVER_URL}
+# The words a selection holds before deleting it asks first; 0 never asks.
+ARG VITE_KONSPECTER_CONFIRM_DELETE_WORDS=
+ENV VITE_KONSPECTER_CONFIRM_DELETE_WORDS=${VITE_KONSPECTER_CONFIRM_DELETE_WORDS}
 RUN pnpm --filter @konspecter/web build
 
 FROM caddy:2

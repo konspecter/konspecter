@@ -90,6 +90,7 @@ All planned phases are done. New work needs a new plan in `.claude/plans/`.
 | Spoilers   | Blur tool and `Mod-Shift-H`: `\|\|phrase\|\|` blurred until clicked (033)   | Done   |
 | Secrets    | Secret tags: a PIN before the text, stamps, hidden in navigation (034)      | Done   |
 | Sync PIN   | Secrets settings sync sealed; a forgotten PIN is reset on the site (035)    | Done   |
+| Delete ask | Deleting a selection of 4+ words asks first; the number is set at build     | Done   |
 
 Where the packages are described: UI architecture: `docs/architecture/ui.md`; languages:
 `docs/architecture/i18n.md`; server and API: `docs/architecture/server.md`; sync:

@@ -242,6 +242,15 @@ breakpoint in the CSS), in the browser, the PWA and the Android app alike.
   left out): the result link carries them as router state (`{ find }`, `listFind`), and once the
   editor is ready the note page hands them to the layout (`onFind`), which scrolls to the first
   match; the reading position is not restored then, as for a heading followed in the tree.
+- **Deleting many words** (`editors/delete-confirm.ts`): in both editors, a deletion
+  (`isDeletion`: Backspace or Delete with any modifier, or a `beforeinput` delete that is not a
+  cut, a drag or a composition) over a selection holding at least `CONFIRM_DELETE_WORDS` words
+  (`countWords` in `domain/document/stats.ts`, every range in the Markdown editor) is cancelled
+  and asked about first: `confirmingDeletes` (a ProseMirror plugin and a CodeMirror extension,
+  each ahead of the editor's own keys) hands the count and an answer to `useDeleteConfirm`,
+  which shows a `ConfirmDialog`; the editor deletes the selection on Delete and takes the focus
+  back either way. The number is the build's `VITE_KONSPECTER_CONFIRM_DELETE_WORDS` (4 unset,
+  `0` never asks). Typing over a selection, cutting and pasting over it do not ask.
 - **Tag chips:** the query's tag filters are chips inside the search box, before the text
   (`queryParts`, `takeTags`, `joinQuery` in `domain/search/query.ts`). A typed tag becomes a
   chip when a space follows it (or the field is left), a tag chosen in the sidebar arrives as

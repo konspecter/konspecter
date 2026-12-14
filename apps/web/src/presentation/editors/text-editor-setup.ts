@@ -26,11 +26,13 @@ import {
   type Transaction,
 } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
+import { countWords } from "../../domain/document/stats";
 import { findMatches, type Match } from "../../domain/search/find";
 import { typedTag } from "../../domain/tag/tag-suggestions";
 import { tagRanges } from "../../domain/tag/tags";
 import { blockDecorations, updatedBlockDecorations } from "./block-decorations";
 import { codeHighlighting } from "./code-highlight";
+import { asksBeforeDeleting, isDeletion, type AskDelete } from "./delete-confirm";
 import { moveRow, movingRows } from "./move-rows";
 import { spoilerReveal } from "./spoiler-reveal";
 import { ListItemView, splitItem, taskInputRule, toggleTask, untask } from "./task-items";
@@ -491,6 +493,8 @@ export const firstLineTitle: Command = (state, dispatch) => {
 type TextEditorOptions = {
   /** A new note: its short first line becomes the title (see `firstLineTitle`). */
   titleFromFirstLine?: boolean;
+  /** Asked before a selection of many words is deleted (see `confirmingDeletes`). */
+  askDelete?: AskDelete;
 };
 
 /**
@@ -561,13 +565,38 @@ function narrowInside(a: Node, b: Node): { start: number; endA: number; endB: nu
   return { start, endA, endB };
 }
 
+/**
+ * Backspace or Delete over a selection of many words (`asksBeforeDeleting`)
+ * asks first, so a selection made without noticing is not lost: the text is
+ * deleted only when `ask` answers yes. Ahead of every key of the editor's own.
+ */
+export function confirmingDeletes(ask: AskDelete): Plugin {
+  const guard = (view: EditorView, event: Event): boolean => {
+    const { selection, doc } = view.state;
+    if (selection.empty || !view.editable || !isDeletion(event)) return false;
+    const words = countWords(doc.textBetween(selection.from, selection.to, " ", " "));
+    if (!asksBeforeDeleting(words)) return false;
+    event.preventDefault();
+    ask(words, (deleting) => {
+      if (view.isDestroyed) return;
+      if (deleting) view.dispatch(view.state.tr.deleteSelection().scrollIntoView());
+      view.focus();
+    });
+    return true;
+  };
+  return new Plugin({
+    props: { handleKeyDown: guard, handleDOMEvents: { beforeinput: guard } },
+  });
+}
+
 export function createTextEditorState(
   doc: Node,
-  { titleFromFirstLine = false }: TextEditorOptions = {},
+  { titleFromFirstLine = false, askDelete }: TextEditorOptions = {},
 ): EditorState {
   return EditorState.create({
     doc,
     plugins: [
+      ...(askDelete ? [confirmingDeletes(askDelete)] : []),
       ...(titleFromFirstLine ? [keymap({ Enter: firstLineTitle })] : []),
       markdownInputRules,
       history(),

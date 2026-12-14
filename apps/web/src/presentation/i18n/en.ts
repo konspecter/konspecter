@@ -226,6 +226,12 @@ source, or delete this conspect when you are done.
   "editor.source": "Markdown",
   "editor.placeholder": "Start writing…",
   "editor.sourcePlaceholder": "# Title",
+  "editor.deleteSelection": "Delete the selected text?",
+  "editor.deleteSelectionWords": {
+    one: "The selection holds {count} word.",
+    other: "The selection holds {count} words.",
+  },
+  "editor.deleteSelectionConfirm": "Delete",
   "editor.title": "Title",
   "editor.author": "Author",
   "editor.cover": "Cover image",

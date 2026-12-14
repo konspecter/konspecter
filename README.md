@@ -126,6 +126,13 @@ In a list, the text editor's toolbar moves the item a level deeper (**Indent ite
 up a level (**Outdent item**), the tools to use on a phone, which has no `Tab` key. From the
 keyboard, use `Tab` / `⇧Tab`, or `⌘]` / `⌘[` (`Ctrl+]` / `Ctrl+[` elsewhere).
 
+Deleting a large selection asks first, so text you selected without noticing is not lost:
+in both editors, `Backspace` or `Delete` (or a phone keyboard's delete) over a selection of four
+words or more opens **Delete the selected text?** with the number of words. **Delete** or
+`Enter` deletes it; **Cancel** or `Esc` keeps it selected. Fewer words go at once, and cutting
+(`⌘X`) never asks. A build can ask from another number of words, or never (see
+[Development](#development)).
+
 **Blur** hides a phrase on screen, handy when you stream or share your screen: select it and
 press the Blur tool or `⌘⇧H` (`Ctrl+Shift+H` elsewhere). It is saved in the file as
 `||phrase||`, so it stays blurred the next time, on every device, in both editors, the reader
@@ -470,6 +477,15 @@ Run the web application:
 
 ```sh
 pnpm dev
+```
+
+Build-time settings of the web app, which the desktop and mobile apps bundle, are listed in
+`apps/web/.env.example`; copy it to `apps/web/.env.local` or set them in the environment of the
+build. `VITE_KONSPECTER_CONFIRM_DELETE_WORDS` is how many words a selection holds before
+deleting it asks first: 4 when unset, `0` never asks.
+
+```sh
+VITE_KONSPECTER_CONFIRM_DELETE_WORDS=10 pnpm build
 ```
 
 Run all checks:

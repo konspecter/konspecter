@@ -455,6 +455,47 @@ describe("text mode", () => {
   });
 });
 
+describe("deleting many words", () => {
+  it("asks first in the Text editor; Cancel keeps the text, Delete deletes it", async () => {
+    const { save } = renderEditor("one two three four five");
+
+    await userEvent.click(textBox());
+    const text = within(textBox()).getByText("one two three four five").firstChild as Text;
+    document.getSelection()?.setBaseAndExtent(text, 0, text, 19);
+    document.dispatchEvent(new Event("selectionchange"));
+    await userEvent.keyboard("{Backspace}");
+
+    const dialog = screen.getByRole("alertdialog", { name: "Delete the selected text?" });
+    expect(dialog).toHaveTextContent("The selection holds 4 words.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(dialog).not.toBeInTheDocument();
+    expect(textBox()).toHaveFocus();
+    expect(save()).toBe("one two three four five");
+
+    await userEvent.keyboard("{Backspace}");
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(textBox()).toHaveFocus();
+    expect(textBox()).toHaveTextContent(/^five$/);
+    expect(save()).toMatch(/\n\nfive$/);
+  });
+
+  it("asks first in the Markdown editor; Enter deletes", async () => {
+    const { save } = renderEditor("one two three four five", "markdown");
+    const view = sourceView(sourceBox());
+
+    act(() => {
+      view.focus();
+      view.dispatch({ selection: { anchor: 0, head: 19 } });
+    });
+    await userEvent.keyboard("{Delete}");
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("4 words");
+
+    await userEvent.keyboard("{Enter}");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(save()).toBe("five");
+  });
+});
+
 describe("notes the text editor cannot represent", () => {
   it.each([
     ["tables", "| a |\n| - |\n| b |", "This conspect uses tables"],

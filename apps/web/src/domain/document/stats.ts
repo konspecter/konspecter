@@ -12,10 +12,15 @@ export type DocumentStats = {
 const graphemes = new Intl.Segmenter();
 const WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
 
+/** Words in plain text: runs of letters or digits in any script; "don't" is one. */
+export function countWords(text: string): number {
+  return text.match(WORD)?.length ?? 0;
+}
+
 /** How long a Markdown body is, counted on its readable text (see `plainText`). */
 export function documentStats(body: string): DocumentStats {
   const text = plainText(body);
-  const words = text.match(WORD)?.length ?? 0;
+  const words = countWords(text);
   return {
     words,
     characters: [...graphemes.segment(text.replaceAll("\n", ""))].length,

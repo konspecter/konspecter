@@ -24,6 +24,7 @@ import { NO_FIND, type NoteFind } from "../components/note-find";
 import { revealHeading, type HeadingTarget } from "../components/note-heading";
 import { CaretTagSuggestions } from "../components/TagSuggestions";
 import { useToolbarUnfold } from "../hooks/use-island-stretch";
+import { useDeleteConfirm } from "../hooks/use-delete-confirm";
 import { useTagCompletion } from "../hooks/use-tag-completion";
 import {
   codeAtCaret,
@@ -349,8 +350,12 @@ export const TextEditor = memo(function TextEditor({
   // The Link tool's shortcut, which opens a dialog and so is not in the editor's keymap.
   const linkKeys = useRef<(event: KeyboardEvent) => boolean>(() => false);
   const [arrive] = useState(() => arrival);
+  const deleteConfirm = useDeleteConfirm();
   const [editorState, setEditorState] = useState(() => {
-    const state = createTextEditorState(initialDoc, { titleFromFirstLine });
+    const state = createTextEditorState(initialDoc, {
+      titleFromFirstLine,
+      askDelete: deleteConfirm.ask,
+    });
     if (!initialSelection || arrival) return state;
     const at = (position: number) => state.doc.resolve(clamp(state.doc, position));
     const selection = TextSelection.between(at(initialSelection.anchor), at(initialSelection.head));
@@ -705,6 +710,7 @@ export const TextEditor = memo(function TextEditor({
     <div ref={containerRef} className="text-editor" onFocus={handleFocus} onBlur={handleBlur}>
       <div ref={mountRef} />
       <CaretTagSuggestions completion={tagCompletion} at={tagListAt} />
+      {deleteConfirm.dialog}
       {linking && (
         <LinkDialog
           onAdd={(href) => {
