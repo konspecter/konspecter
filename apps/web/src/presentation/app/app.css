@@ -1531,6 +1531,20 @@ kbd {
   overflow-wrap: anywhere;
 }
 
+/* A page's title with a close button at its end (Settings on small screens). */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.page-head .icon-button {
+  width: 44px;
+  height: 44px;
+  margin: -6px -10px 0 0;
+}
+
 /* Two columns where they fit, one on small screens (and beside an open sidebar). */
 .note-results {
   display: grid;
@@ -2776,7 +2790,7 @@ kbd {
   transition: none;
 }
 
-.island-button[aria-expanded="true"] {
+.island-button:is([aria-expanded="true"], [aria-pressed="true"]) {
   background: var(--color-hover);
   color: var(--color-fg);
 }

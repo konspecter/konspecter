@@ -27,6 +27,7 @@ import { useSwipe } from "../hooks/use-swipe";
 import { Antenna } from "./Antenna";
 import { DetailsSlot } from "./details-slot";
 import { IslandSlot } from "./island-slot";
+import { SettingsClose } from "./settings-close";
 import type { FolderRoots } from "../../application/notes/folder-roots";
 import type { LibraryControls } from "../app/library";
 import { newNoteState } from "./new-note";
@@ -399,6 +400,13 @@ export function Layout({
     else void navigate(delta);
     return true;
   };
+  // Small screens: Settings closes (its × or the island's Settings button
+  // pressed again) back to where it was opened, past any other Settings.
+  const onSettings = location.pathname === SETTINGS_PATH;
+  const closeSettings = () => {
+    closeSidebarOnNarrow();
+    goPastSettings(-1, true);
+  };
   // On touch screens a sideways swipe goes through the history: to the
   // right back, to the left forward. On a narrow screen the
   // sidebar, which covers the page, closes to show where it went.
@@ -585,7 +593,9 @@ export function Layout({
             <DetailsSlot value={detailsSlot}>
               <IslandSlot value={islandSlot}>
                 <NoteFindContext value={findChannel}>
-                  <Outlet />
+                  <SettingsClose value={narrow ? closeSettings : null}>
+                    <Outlet />
+                  </SettingsClose>
                 </NoteFindContext>
               </IslandSlot>
             </DetailsSlot>
@@ -658,14 +668,27 @@ export function Layout({
               >
                 <SearchIcon />
               </button>
-              <Link
-                to={SETTINGS_PATH}
-                className="island-button island-settings"
-                aria-label={t("sidebar.settings")}
-                onClick={closeSidebarOnNarrow}
-              >
-                <GearIcon />
-              </Link>
+              {/* Settings, and pressed again on Settings, closes it. */}
+              {onSettings ? (
+                <button
+                  type="button"
+                  className="island-button island-settings"
+                  aria-label={t("settings.close")}
+                  aria-pressed="true"
+                  onClick={closeSettings}
+                >
+                  <GearIcon />
+                </button>
+              ) : (
+                <Link
+                  to={SETTINGS_PATH}
+                  className="island-button island-settings"
+                  aria-label={t("sidebar.settings")}
+                  onClick={closeSidebarOnNarrow}
+                >
+                  <GearIcon />
+                </Link>
+              )}
             </nav>
           </div>
         )}

@@ -268,6 +268,7 @@ source, or delete this conspect when you are done.
   "tool.link": "Link",
 
   "settings.title": "Settings",
+  "settings.close": "Close settings",
   "settings.group.appearance": "Appearance",
   "settings.group.writing": "Writing and reading",
   "settings.group.files": "Conspects and files",

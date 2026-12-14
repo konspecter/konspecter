@@ -1,5 +1,5 @@
-import { ChevronIcon } from "@konspecter/ui/icons";
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { ChevronIcon, CloseIcon } from "@konspecter/ui/icons";
+import { use, useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import type { ReadingPositionMode } from "../../domain/reading/reading";
 import {
@@ -32,6 +32,7 @@ import { BackupRecovery } from "../components/BackupRecovery";
 import { ShortcutList } from "../components/ShortcutsDialog";
 import { FactoryResetSettings } from "../components/FactoryResetSettings";
 import { SecretSettings } from "../components/SecretSettings";
+import { SettingsClose } from "../components/settings-close";
 import type { NoteRepository } from "../../application/notes/note-repository";
 import type { FactoryReset } from "../app/factory-reset";
 import type { LibraryControls } from "../app/library";
@@ -129,6 +130,7 @@ export function SettingsPage({
   const choices = options();
   const { hash } = useLocation();
   const folders = useLibraryFolders(library);
+  const close = use(SettingsClose);
 
   // A link to a group (/settings#sync, from the welcome) opens on it.
   useEffect(() => {
@@ -145,7 +147,20 @@ export function SettingsPage({
   return (
     <>
       <title>{t("app.title", { title: t("settings.title") })}</title>
-      <h1 className="page-title">{t("settings.title")}</h1>
+      <div className="page-head">
+        <h1 className="page-title">{t("settings.title")}</h1>
+        {close && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t("settings.close")}
+            title={t("settings.close")}
+            onClick={close}
+          >
+            <CloseIcon />
+          </button>
+        )}
+      </div>
       <div className="settings">
         <Group title={t("settings.group.appearance")}>
           <Choice

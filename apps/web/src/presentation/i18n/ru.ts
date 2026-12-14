@@ -290,6 +290,7 @@ Map<String, Integer> counts = new HashMap<>();
   "tool.link": "Ссылка",
 
   "settings.title": "Настройки",
+  "settings.close": "Закрыть настройки",
   "settings.group.appearance": "Внешний вид",
   "settings.group.writing": "Письмо и чтение",
   "settings.group.files": "Конспекты и файлы",

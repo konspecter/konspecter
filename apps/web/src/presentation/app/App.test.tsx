@@ -4094,6 +4094,31 @@ describe("small screens", () => {
     expect(await textEditor()).toHaveFocus();
   });
 
+  it("closes Settings by the island's Settings button pressed again, or by its ×", async () => {
+    renderApp(await storeWithNotes());
+    await noteList();
+    await userEvent.click(await screen.findByRole("link", { name: /Networking/ }));
+    expect(await textEditor()).toBeInTheDocument();
+
+    // The island's Settings button opens Settings, pressed, and closes it back to the note.
+    await userEvent.click(islandLink("Settings"));
+    expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+    expect(islandButton("Close settings")).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(islandButton("Close settings"));
+    expect(await textEditor()).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1, name: "Settings" })).not.toBeInTheDocument();
+    expect(islandLink("Settings")).toBeInTheDocument();
+
+    // The × by the title does the same.
+    await userEvent.click(islandLink("Settings"));
+    const heading = await screen.findByRole("heading", { level: 1, name: "Settings" });
+    const close = within(heading.parentElement ?? document.body).getByRole("button", {
+      name: "Close settings",
+    });
+    await userEvent.click(close);
+    expect(await textEditor()).toBeInTheDocument();
+  });
+
   it("ends the island's search when the sidebar opens over it", async () => {
     renderApp(await storeWithNotes());
     await noteList();

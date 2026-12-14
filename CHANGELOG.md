@@ -12,6 +12,8 @@
 - **Disable Secrets:** in Settings → Secrets, opened with the PIN, one button removes it. No
   conspect is secret until a PIN is set again, and the secret tags are kept for then. With sync, every
   device drops the PIN too.
+- **Close Settings on a phone:** tap the settings button again, or the **×** beside the title, to
+  go back to where you were.
 
 ## 0.22.0 — 2026-12-11
 

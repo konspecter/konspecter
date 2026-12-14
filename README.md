@@ -229,7 +229,8 @@ list, a big round **+** in the middle for a new conspect, search and settings. S
 just above the bar, so its buttons stay where they are: a circle fades in in the middle and
 grows quickly to both sides, then the search box fades in. The search button closes it again:
 the search box fades out, the bar shrinks back and the circle fades away. Opening the sidebar
-ends the search too.
+ends the search too. The settings button toggles Settings: tapped again there, it closes them
+and takes you back to where you were, as does the **×** beside the Settings title.
 In the text editor, a small round bar of its own sits just above Settings; with search open,
 the two share one row across the screen, the bar at its right edge. The bar's one button shows
 the formatting you are in (or the last one you used), and tapping it opens every formatting
