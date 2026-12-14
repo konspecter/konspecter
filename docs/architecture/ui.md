@@ -190,6 +190,15 @@ breakpoint in the CSS), in the browser, the PWA and the Android app alike.
   as on wider screens); pressing it opens every tool in a column above it, a vertical
   island of its own (rounded, round buttons; it scrolls when the window is short), and using
   one, or tapping elsewhere, closes them. The Markdown source has no tools.
+- **Undo and Redo** (`HistoryButtons.tsx`): in the Text editor's bar, right above Edit; the
+  Markdown editor renders a bar of its own (`.island-editor`) with only them, there only while
+  it has history. Only what can be used is shown: neither with an empty history, Undo once
+  something changed, then Redo above it once something is undone, so Undo never moves under a
+  tapping finger (disabled once everything is undone). The bar is as tall as its buttons
+  (`--island-editor-height` follows their number). A tap runs the editor's own `undo`/`redo`
+  (ProseMirror's or CodeMirror's history, 100 steps, shared with the keys) without focusing
+  it, so no keyboard comes up. On wider screens the Text editor's unfolded toolbar starts with
+  Undo and Redo; neither is ever the tool a folded toolbar keeps.
 - **Sizes:** text is 16px instead of 17px (times the text size setting); icon buttons 40px,
   toolbar buttons 36px, sidebar rows taller.
 

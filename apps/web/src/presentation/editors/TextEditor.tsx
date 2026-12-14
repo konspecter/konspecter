@@ -1,3 +1,4 @@
+import { redo, undo } from "prosemirror-history";
 import type { Node } from "prosemirror-model";
 import { TextSelection, type Command } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
@@ -13,7 +14,14 @@ import {
   type FocusEvent,
   type ReactNode,
 } from "react";
-import { ChevronIcon, CopyIcon, ExternalIcon, PencilIcon } from "@konspecter/ui/icons";
+import {
+  ChevronIcon,
+  CopyIcon,
+  ExternalIcon,
+  PencilIcon,
+  RedoIcon,
+  UndoIcon,
+} from "@konspecter/ui/icons";
 import { OUTLINE_DEPTH } from "../../domain/document/outline";
 import { openInBrowser } from "../../infrastructure/desktop/desktop";
 import { reportError } from "../app/errors";
@@ -43,6 +51,7 @@ import {
 } from "./text-editor-setup";
 import { t, type TextKey } from "../i18n/i18n";
 import { useNarrow } from "../hooks/use-narrow";
+import { HistoryButtons, type History } from "./HistoryButtons";
 import { centreInView, coveredBelow, visibleArea, type Place } from "./place";
 
 type TextEditorProps = {
@@ -640,6 +649,12 @@ export const TextEditor = memo(function TextEditor({
     view.focus();
   }
 
+  /** Undo or Redo from the island's bar: the caret stays out of the text if it was, so no keyboard comes up. */
+  function step(command: Command) {
+    const view = viewRef.current;
+    if (view) command(view.state, view.dispatch);
+  }
+
   function handleLink() {
     const view = viewRef.current;
     if (!view) return;
@@ -662,7 +677,8 @@ export const TextEditor = memo(function TextEditor({
   }
 
   function applyTool(tool: Tool) {
-    noteToolUsed(tool.id);
+    // Undo and Redo are not formatting: never the tool a folded toolbar keeps.
+    if (tool.id !== "tool.undo" && tool.id !== "tool.redo") noteToolUsed(tool.id);
     if (tool.command) run(tool.command);
     else handleLink();
   }
@@ -689,13 +705,36 @@ export const TextEditor = memo(function TextEditor({
       command: null,
     },
   ];
+  // Unfolded, the toolbar starts with Undo and Redo (not on small screens, where they have an island).
+  const canUndo = undo(editorState);
+  const canRedo = redo(editorState);
+  const historyTools: Tool[] = [
+    {
+      id: "tool.undo",
+      label: t("tool.undo"),
+      title: `${t("tool.undo")} (Mod-Z)`,
+      content: <UndoIcon />,
+      pressed: undefined,
+      disabled: !canUndo,
+      command: undo,
+    },
+    {
+      id: "tool.redo",
+      label: t("tool.redo"),
+      title: `${t("tool.redo")} (Mod-Shift-Z)`,
+      content: <RedoIcon />,
+      pressed: undefined,
+      disabled: !canRedo,
+      command: redo,
+    },
+  ];
   // Folded, the toolbar keeps one tool: in formatted text, the closest one in
   // effect there (the last one used, if it is among them); in plain text, the
   // last one used, else Bold.
   const inEffect = toolsInEffect(editorState);
   const pinnedId = inEffect.find((id) => id === lastUsed) ?? inEffect[0] ?? lastUsed;
   const pinned = tools.find((tool) => tool.id === pinnedId) ?? tools[0];
-  const shown = folded ? tools.filter((tool) => tool === pinned) : tools;
+  const shown = folded ? tools.filter((tool) => tool === pinned) : [...historyTools, ...tools];
   const linkTool = tools.find((tool) => tool.id === "tool.link");
   // Taken even when there is nothing to link, so the browser does not move to its search bar.
   useEffect(() => {
@@ -777,6 +816,16 @@ export const TextEditor = memo(function TextEditor({
             onUse={applyTool}
             editing={editing}
             onEdit={toggleEditing}
+            history={{
+              canUndo,
+              canRedo,
+              onUndo: () => {
+                step(undo);
+              },
+              onRedo: () => {
+                step(redo);
+              },
+            }}
           />
         </InIsland>
       ) : (
@@ -845,8 +894,10 @@ function ToolButton({ tool, onUse }: { tool: Tool; onUse: () => void }) {
  * The toolbar on small screens: a little island of its own over the island's
  * Settings button, with one button showing the tool a folded toolbar would
  * show; pressing it opens every tool in a column above it, growing up out of
- * a circle, and using one, or tapping elsewhere, closes them again. Under it,
- * Edit (a pencil) turns typing in the text on and off; it opens nothing.
+ * a circle, and using one, or tapping elsewhere, closes them again. At the
+ * bottom, Edit (a pencil) turns typing in the text on and off; it opens
+ * nothing. Right above Edit, Undo and Redo, when there is something to undo or
+ * redo (`HistoryButtons`).
  */
 function IslandTools({
   tools,
@@ -854,12 +905,14 @@ function IslandTools({
   onUse,
   editing,
   onEdit,
+  history,
 }: {
   tools: readonly Tool[];
   pinned: Tool | undefined;
   onUse: (tool: Tool) => void;
   editing: boolean;
   onEdit: () => void;
+  history: History;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -897,6 +950,17 @@ function IslandTools({
       >
         {pinned?.content}
       </button>
+      <HistoryButtons
+        {...history}
+        onUndo={() => {
+          setOpen(false);
+          history.onUndo();
+        }}
+        onRedo={() => {
+          setOpen(false);
+          history.onRedo();
+        }}
+      />
       <button
         type="button"
         className="island-button island-tool island-edit"

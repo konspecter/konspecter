@@ -4319,7 +4319,7 @@ describe("small screens", () => {
     // No toolbar beside the text; the bar's one button shows the folded toolbar's tool.
     const tools = within(bar).getByRole("button", { name: "Formatting" });
     expect(tools).toHaveTextContent("B");
-    expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("toolbar", { name: "Formatting" })).not.toBeInTheDocument();
 
     // The island's search shares the row with it.
     await userEvent.click(islandButton("Search in this conspect"));
@@ -4335,7 +4335,7 @@ describe("small screens", () => {
     await userEvent.click(within(toolbar).getByRole("button", { name: "Heading" }));
 
     expect(editor.querySelector("h2")).toHaveTextContent("Buckets.");
-    expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("toolbar", { name: "Formatting" })).not.toBeInTheDocument();
     expect(tools).toHaveAttribute("aria-expanded", "false");
     // The caret is in the heading now: that is the tool in effect.
     expect(tools).toHaveTextContent("H2");
@@ -4343,7 +4343,7 @@ describe("small screens", () => {
     // Tapping elsewhere closes the tools unused.
     await userEvent.click(tools);
     await userEvent.click(editor);
-    expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("toolbar", { name: "Formatting" })).not.toBeInTheDocument();
   });
 
   it("turns typing in the text on and off with Edit, leaving the tools to work either way", async () => {
@@ -4364,7 +4364,7 @@ describe("small screens", () => {
     expect(edit).toHaveAttribute("aria-pressed", "false");
     expect(editor).toHaveAttribute("contenteditable", "false");
     expect(editor).not.toHaveFocus();
-    expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("toolbar", { name: "Formatting" })).not.toBeInTheDocument();
     expect(localStorage.getItem("konspecter.toolbar.editing")).toBe("off");
 
     // The formatting tools still apply where the caret was.
@@ -4383,6 +4383,46 @@ describe("small screens", () => {
     expect(editor).toHaveAttribute("contenteditable", "true");
     expect(editor).toHaveFocus();
     expect(localStorage.getItem("konspecter.toolbar.editing")).toBe("on");
+  });
+
+  it("undoes and redoes from the editor's bar, right above Edit, showing only what can be used", async () => {
+    renderApp(await storeWithNotes(), "/conspects/maps");
+    const editor = await textEditor();
+    const barButtons = () =>
+      within(editorBar())
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label"));
+    // Nothing to undo yet: neither is there.
+    expect(barButtons()).toEqual(["Formatting", "Edit"]);
+
+    await userEvent.click(editor);
+    caretAtEnd(editor);
+    await userEvent.keyboard(" More.");
+    expect(barButtons()).toEqual(["Formatting", "Undo", "Edit"]);
+
+    await userEvent.click(within(editorBar()).getByRole("button", { name: "Undo" }));
+    expect(editor).toHaveTextContent(/Buckets\. #java$/);
+    expect(editor).toHaveFocus();
+    // Redo comes in above Undo, which stays by Edit, disabled with nothing left to undo.
+    expect(barButtons()).toEqual(["Formatting", "Redo", "Undo", "Edit"]);
+    expect(within(editorBar()).getByRole("button", { name: "Undo" })).toBeDisabled();
+
+    await userEvent.click(within(editorBar()).getByRole("button", { name: "Redo" }));
+    expect(editor).toHaveTextContent("Buckets. #java More.");
+    expect(barButtons()).toEqual(["Formatting", "Undo", "Edit"]);
+
+    // The Markdown editor has a bar only for them, with its own history.
+    const source = await markdownEditor();
+    expect(document.querySelector(".island-editor")).toBeNull();
+    act(() => {
+      sourceView(source).dispatch({ changes: { from: 0, insert: "Intro. " }, userEvent: "input" });
+    });
+    expect(barButtons()).toEqual(["Undo"]);
+    await userEvent.click(within(editorBar()).getByRole("button", { name: "Undo" }));
+    expect(sourceView(source).state.doc.toString()).not.toContain("Intro.");
+    expect(barButtons()).toEqual(["Redo", "Undo"]);
+    await userEvent.click(within(editorBar()).getByRole("button", { name: "Redo" }));
+    expect(sourceView(source).state.doc.toString()).toContain("Intro.");
   });
 
   it("opens a conspect with Edit off once it was turned off on this device", async () => {

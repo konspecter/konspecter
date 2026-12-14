@@ -71,6 +71,26 @@ export function PencilIcon() {
   );
 }
 
+/** An arrow curving back to the left: Undo. */
+export function UndoIcon() {
+  return (
+    <Icon>
+      <path d="M9 14.5 4.5 10 9 5.5" />
+      <path d="M4.5 10h10a5 5 0 0 1 0 10H11" />
+    </Icon>
+  );
+}
+
+/** An arrow curving on to the right: Redo. */
+export function RedoIcon() {
+  return (
+    <Icon>
+      <path d="M15 14.5 19.5 10 15 5.5" />
+      <path d="M19.5 10h-10a5 5 0 0 0 0 10H13" />
+    </Icon>
+  );
+}
+
 export function PlusIcon() {
   return (
     <Icon>

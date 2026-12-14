@@ -253,6 +253,13 @@ Under it, the pencil (**Edit**) turns typing on and off. Turned off, tapping the
 scroll or follow a link never brings up the keyboard; you can still select text and format it
 with every tool. Turned on again, the caret is back where it was, with the keyboard. The phone
 remembers your choice; a new conspect always opens with Edit on.
+Right above the pencil, the same bar holds **Undo** once you have changed something: one tap
+takes back the last change, without bringing up the keyboard. Once you undo, **Redo** appears
+above it to bring the change back; Undo stays where it was, so you can keep tapping it. Before
+any change neither is there. The Markdown editor has the same Undo and Redo, in a bar of their
+own over Settings that is there only with them. On a computer, use `⌘Z` and `⇧⌘Z` (`Ctrl+Z`
+and `Ctrl+Shift+Z` or `Ctrl+Y` elsewhere), or Undo and Redo at the top of the text editor's
+unfolded toolbar.
 
 The back button (or the back gesture) works inside the app: it closes an open search, the
 sidebar or a dialog, then goes back to the page you came from, and from a conspect back to the

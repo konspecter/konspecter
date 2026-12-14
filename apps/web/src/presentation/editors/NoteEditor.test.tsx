@@ -177,6 +177,30 @@ describe("text mode", () => {
     expect(screen.queryByRole("toolbar", { name: "Formatting" })).not.toBeInTheDocument();
   });
 
+  it("starts the unfolded toolbar with Undo and Redo", async () => {
+    renderEditor("Some text");
+
+    await typeAtEnd(" more");
+    const toolbar = screen.getByRole("toolbar", { name: "Formatting" });
+    // Folded, the toolbar keeps one formatting tool.
+    expect(within(toolbar).queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    await userEvent.click(within(toolbar).getByRole("button", { name: "All formatting tools" }));
+    const [undo, redo] = within(toolbar).getAllByRole("button");
+    expect(undo).toHaveAccessibleName("Undo");
+    expect(undo).toHaveAttribute("title", "Undo (Mod-Z)");
+    expect(redo).toHaveAccessibleName("Redo");
+    expect(redo).toBeDisabled();
+
+    await userEvent.click(undo as HTMLElement);
+    expect(textBox()).toHaveTextContent(/^Some text$/);
+    expect(textBox()).toHaveFocus();
+    await userEvent.click(redo as HTMLElement);
+    expect(textBox()).toHaveTextContent(/^Some text more$/);
+    // Undo and Redo are not formatting: folded again, the toolbar keeps Bold.
+    await userEvent.click(within(toolbar).getByRole("button", { name: "All formatting tools" }));
+    expect(within(toolbar).getAllByRole("button")[0]).toHaveAccessibleName("Bold");
+  });
+
   it("keeps the toolbar while focus moves into it", async () => {
     renderEditor("Some text");
 

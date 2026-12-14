@@ -5,6 +5,10 @@ import {
   indentWithTab,
   moveLineDown,
   moveLineUp,
+  redo,
+  redoDepth,
+  undo,
+  undoDepth,
 } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { yamlFrontmatter } from "@codemirror/lang-yaml";
@@ -42,6 +46,8 @@ import { continueWrappedItem } from "./source-lists";
 import { sourceEditorMarks, tagAtCaret } from "./source-marks";
 import { sourceSpoilers, spoilerSyntax, toggleSpoiler } from "./source-spoilers";
 import { deleteWordBackward } from "./source-words";
+import { HistoryButtons } from "./HistoryButtons";
+import { InIsland } from "../components/island-slot";
 import { asksBeforeDeleting, isDeletion, type AskDelete } from "./delete-confirm";
 import { CaretTagSuggestions } from "../components/TagSuggestions";
 import { useDeleteConfirm } from "../hooks/use-delete-confirm";
@@ -457,6 +463,8 @@ export const MarkdownSourceEditor = memo(function MarkdownSourceEditor({
   const titleFromFirstLineRef = useRef(titleFromFirstLine);
   const [tagTyping, setTagTyping] = useState<TagTyping | null>(null);
   const { ask: askDelete, dialog: deleteDialog } = useDeleteConfirm();
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
   // The keys of the tag suggestions, before the editor's own.
   const tagKeys = useRef<(event: KeyboardEvent) => boolean>(() => false);
 
@@ -479,19 +487,26 @@ export const MarkdownSourceEditor = memo(function MarkdownSourceEditor({
       state: EditorState.create({
         doc,
         ...(caret ? { selection: EditorSelection.single(at(caret.anchor), at(caret.head)) } : {}),
-        extensions: createSourceExtensions(
-          (value) => {
-            onChangeRef.current(value);
-          },
-          {
-            titleFromFirstLine: titleFromFirstLineRef.current,
-            onSelectionChange: (next) => onSelectionRef.current?.(next),
-            onFindCount: (count) => onFindCountRef.current?.(count),
-            onTagTyping: setTagTyping,
-            onKey: (event) => tagKeys.current(event),
-            askDelete,
-          },
-        ),
+        extensions: [
+          createSourceExtensions(
+            (value) => {
+              onChangeRef.current(value);
+            },
+            {
+              titleFromFirstLine: titleFromFirstLineRef.current,
+              onSelectionChange: (next) => onSelectionRef.current?.(next),
+              onFindCount: (count) => onFindCountRef.current?.(count),
+              onTagTyping: setTagTyping,
+              onKey: (event) => tagKeys.current(event),
+              askDelete,
+            },
+          ),
+          // What the island's Undo and Redo can do (small screens).
+          EditorView.updateListener.of((update) => {
+            setCanUndo(undoDepth(update.state) > 0);
+            setCanRedo(redoDepth(update.state) > 0);
+          }),
+        ],
       }),
     });
     viewRef.current = view;
@@ -602,6 +617,23 @@ export const MarkdownSourceEditor = memo(function MarkdownSourceEditor({
       <div ref={mountRef} className="markdown-source" />
       <CaretTagSuggestions completion={tagCompletion} at={tagListAt} />
       {deleteDialog}
+      {/* Small screens: Undo and Redo in a bar over the island's Settings, as the Text editor's tools. */}
+      {(canUndo || canRedo) && (
+        <InIsland>
+          <div className="island-editor">
+            <HistoryButtons
+              canUndo={canUndo}
+              canRedo={canRedo}
+              onUndo={() => {
+                if (viewRef.current) undo(viewRef.current);
+              }}
+              onRedo={() => {
+                if (viewRef.current) redo(viewRef.current);
+              }}
+            />
+          </div>
+        </InIsland>
+      )}
     </>
   );
 });
