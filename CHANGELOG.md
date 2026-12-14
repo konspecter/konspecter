@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.23.0 — 2026-12-14
 
 - **One PIN on every device:** with sync, the Secrets settings (the PIN, the secret tags and
   **Hide in navigation**) are the same on all your devices, end-to-end encrypted like your
@@ -21,6 +21,15 @@
 - **What's new?** in the line that says a new version is out: it opens the list of changes, in
   the app's language, with **Update** (**Download** on a computer) and **Cancel**. The changelog
   is now in Russian too.
+- **Read on a phone without the keyboard:** the text editor's bar has a pencil, **Edit**, that
+  turns typing off and on. Off, tapping the text to read, scroll or follow a link never brings up
+  the keyboard, and you can still select text and format it. The phone remembers your choice.
+- **Undo and Redo on a phone:** after a change, **Undo** appears above the pencil in both
+  editors, and **Redo** above it once you undo, so phones can take a change back without keys.
+  On a computer they also top the text editor's unfolded toolbar.
+- **Deleting much text asks first:** `Backspace` or `Delete` over a selection of four words or
+  more asks **Delete the selected text?** with the number of words, so text selected by accident
+  is not lost. Fewer words go at once, and typing over a selection or cutting never asks.
 
 ## 0.22.0 — 2026-12-11
 
