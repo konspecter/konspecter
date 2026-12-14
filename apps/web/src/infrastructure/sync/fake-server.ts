@@ -38,10 +38,23 @@ type StoredNote = {
 
 type Json = Record<string, unknown>;
 
+/** The account's Secrets settings (ADR-035), as the server keeps them. */
+type StoredSecrets = {
+  content: string;
+  /** What is inside, for tests (the real server cannot read it). */
+  text: string;
+  revision: number;
+  pinResetAt: string | null;
+};
+
 export class FakeServer {
   readonly notes = new Map<string, StoredNote>();
   /** False: a server from before synced folders, which refuses a note's `folder`. */
   acceptsFolders = true;
+  /** False: a server from before synced secrets, which has no `/api/secrets`. */
+  syncsSecrets = true;
+  /** The account's Secrets settings; null while no device has sent any. */
+  secrets: StoredSecrets | null = null;
   /** The account's key: the wrapped record, and the content key the server should not have. */
   #key: { record: KeyRecord; contentKey: CryptoKey; raw: Uint8Array<ArrayBuffer> } | null = null;
   #ready: Promise<unknown>;
@@ -97,6 +110,7 @@ export class FakeServer {
   resetKey(): void {
     this.#key = null;
     this.notes.clear();
+    this.secrets = null;
     this.#announce();
   }
 
@@ -152,6 +166,7 @@ export class FakeServer {
       });
     }
     const paidRoute =
+      (url.pathname === "/api/secrets" && method === "PUT") ||
       url.pathname === "/api/sync" ||
       url.pathname === "/api/events" ||
       url.pathname.startsWith("/api/notes");
@@ -170,6 +185,12 @@ export class FakeServer {
         : json(404, error("no_key", "encryption is not set up"));
     }
     if (method === "GET" && url.pathname === "/api/sync") return this.#changes(url);
+    if (this.syncsSecrets && method === "GET" && url.pathname === "/api/secrets") {
+      return json(200, secretsWire(this.secrets));
+    }
+    if (this.syncsSecrets && method === "PUT" && url.pathname === "/api/secrets") {
+      return this.#putSecrets(body);
+    }
     if (method === "POST" && url.pathname === "/api/notes") return this.#create(body);
     if (method === "GET" && noteId) {
       const note = this.notes.get(decodeURIComponent(noteId));
@@ -293,6 +314,53 @@ export class FakeServer {
 
   /** Every deletion pushed, in order, and the folder each left with. */
   readonly deletions: { readonly id: string; readonly leftFolder: string | null }[] = [];
+
+  /** Secrets settings sent by another device, directly on the server. */
+  async writeSecrets(secrets: Json): Promise<void> {
+    await this.#ready;
+    const key = this.#key;
+    if (!key) throw new Error("No key to write with");
+    const text = JSON.stringify(secrets);
+    this.secrets = {
+      content: await encryptNote(key.contentKey, key.record.keyId, "/secrets", text),
+      text,
+      revision: (this.secrets?.revision ?? 0) + 1,
+      pinResetAt: null,
+    };
+    this.#announce();
+  }
+
+  /** The owner resets the secrets PIN on the site. */
+  resetSecretPin(at = "2026-12-14T12:00:00Z"): void {
+    if (!this.secrets) return;
+    this.secrets = { ...this.secrets, revision: this.secrets.revision + 1, pinResetAt: at };
+    this.#announce();
+  }
+
+  /** The Secrets settings inside the record, for tests. */
+  get secretsInside(): Json | null {
+    return this.secrets && (JSON.parse(this.secrets.text) as Json);
+  }
+
+  async #putSecrets(body: Json): Promise<Response> {
+    const text = await this.#open("/secrets", body.content);
+    if (text instanceof Response) return text;
+    const current = this.secrets;
+    if (body.base_revision !== (current?.revision ?? 0)) {
+      return json(409, {
+        error: { code: "revision_conflict", message: "the secrets settings changed" },
+        current: secretsWire(current),
+      });
+    }
+    this.secrets = {
+      content: String(body.content),
+      text,
+      revision: (current?.revision ?? 0) + 1,
+      pinResetAt: null,
+    };
+    this.#announce();
+    return json(200, secretsWire(this.secrets));
+  }
 
   /** Ends every open event stream, as a dropped connection would. */
   dropStreams(): void {
@@ -482,8 +550,18 @@ export class FakeServer {
       cursor: changed.at(-1)?.seq ?? since,
       more: changed.length === limit,
       key_id: this.#key?.record.keyId ?? null,
+      ...(this.syncsSecrets ? { secrets_revision: this.secrets?.revision ?? 0 } : {}),
     });
   }
+}
+
+function secretsWire(secrets: StoredSecrets | null): Json {
+  return {
+    content: secrets?.content ?? null,
+    revision: secrets?.revision ?? 0,
+    pin_reset_at: secrets?.pinResetAt ?? null,
+    updated_at: null,
+  };
 }
 
 function full(): Response {

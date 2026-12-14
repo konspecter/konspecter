@@ -9,6 +9,7 @@ import {
   parseSecrets,
   pinMatches,
   secretTagName,
+  touchSecrets,
   withoutSecrets,
 } from "./secrets";
 
@@ -16,7 +17,9 @@ describe("parseSecrets", () => {
   it("falls back to none for anything unreadable", () => {
     expect(parseSecrets(undefined)).toEqual(NO_SECRETS);
     expect(parseSecrets("x")).toEqual(NO_SECRETS);
-    expect(parseSecrets({ tags: "secret", hidden: "yes", pin: { salt: 1 } })).toEqual(NO_SECRETS);
+    expect(
+      parseSecrets({ tags: "secret", hidden: "yes", pin: { salt: 1 }, updated: "yesterday" }),
+    ).toEqual(NO_SECRETS);
   });
 
   it("keeps single tags, lowercase, each once", () => {
@@ -24,12 +27,22 @@ describe("parseSecrets", () => {
       tags: ["#Secret", "secret", "a#b", "bank", 3, ""],
       hidden: true,
       pin: { salt: "0a", hash: "ff" },
+      updated: "2026-12-14T10:00:00.000Z",
     });
     expect(secrets).toEqual({
       tags: ["secret", "bank"],
       hidden: true,
       pin: { salt: "0a", hash: "ff" },
+      updated: "2026-12-14T10:00:00.000Z",
     });
+  });
+});
+
+describe("touchSecrets", () => {
+  it("stamps the time of the change", () => {
+    expect(touchSecrets(NO_SECRETS, new Date("2026-12-14T10:00:00Z")).updated).toBe(
+      "2026-12-14T10:00:00.000Z",
+    );
   });
 });
 
@@ -48,13 +61,17 @@ describe("secretTagName", () => {
 
 describe("hasSecretTag", () => {
   it("matches a tag by name, any case", () => {
-    const tags = activeSecretTags({ tags: ["secret"], hidden: false, pin: { salt: "", hash: "" } });
+    const tags = activeSecretTags({
+      ...NO_SECRETS,
+      tags: ["secret"],
+      pin: { salt: "", hash: "" },
+    });
     expect(hasSecretTag(["Work", "Secret"], tags)).toBe(true);
     expect(hasSecretTag(["work"], tags)).toBe(false);
   });
 
   it("does nothing until a PIN is set", () => {
-    const tags = activeSecretTags({ tags: ["secret"], hidden: false, pin: null });
+    const tags = activeSecretTags({ ...NO_SECRETS, tags: ["secret"] });
     expect(hasSecretTag(["secret"], tags)).toBe(false);
   });
 });

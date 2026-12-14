@@ -1,4 +1,11 @@
 import { openKeyTransfer, unlock } from "@konspecter/crypto";
+import { NO_SECRETS, type Secrets } from "../../domain/secret/secrets";
+import {
+  secretsText,
+  settleSecrets,
+  takenSecrets,
+  type RemoteSecrets,
+} from "../../domain/secret/synced";
 import { planResolution } from "../../domain/sync/conflicts";
 import type { ConnectLink } from "../../domain/sync/connect-link";
 import type { RemoteNote, SyncEntry } from "../../domain/sync/sync-state";
@@ -8,6 +15,7 @@ import {
   connectDevice,
   NetworkError,
   RevisionConflictError,
+  SecretsConflictError,
   type Account,
   type Cipher,
   type DeviceAuthorization,
@@ -132,6 +140,16 @@ export type CredentialStore = {
   clear(): Promise<void>;
 };
 
+/**
+ * Where the device keeps its Secrets settings (ADR-035): the app's settings.
+ * The engine reads them to send a change, and writes those of another
+ * device.
+ */
+export type SecretsSettings = {
+  read(): Promise<Secrets>;
+  write(secrets: Secrets): Promise<void>;
+};
+
 export type Scheduler = {
   set: (callback: () => void, delayMs: number) => unknown;
   clear: (handle: unknown) => void;
@@ -153,6 +171,8 @@ export type SyncEngineOptions = {
    * (`confirmWiped`). Without it, such a device is only disconnected.
    */
   onWiped?: (receipt: WipeReceipt) => Promise<void>;
+  /** The Secrets settings, synced with the account's; without them they are not synced. */
+  secrets?: SecretsSettings;
 };
 
 /**
@@ -168,6 +188,23 @@ const CONFIG_KEY = "syncConfig";
  * unlocked later is the same one).
  */
 const KEY_KEY = "syncKey";
+/**
+ * The Secrets settings last sent or taken: `{ revision, synced }`, the
+ * server's revision and `secretsText` of the settings then. Settings that
+ * differ from them are a change to send.
+ */
+const SECRETS_KEY = "secretsSync";
+type SecretsSync = { readonly revision: number; readonly synced: string };
+const NEVER_SYNCED: SecretsSync = { revision: 0, synced: secretsText(NO_SECRETS) };
+
+function parseSecretsSync(value: unknown): SecretsSync {
+  if (typeof value !== "object" || value === null) return NEVER_SYNCED;
+  const { revision, synced } = value as Record<string, unknown>;
+  return typeof revision === "number" && typeof synced === "string"
+    ? { revision, synced }
+    : NEVER_SYNCED;
+}
+
 /** Between cycles while the change stream reports changes as they happen. */
 const INTERVAL_MS = 60_000;
 /** Between cycles while it is down (or the server has none). */
@@ -228,6 +265,8 @@ export class SyncEngine {
   readonly #isVisible: () => boolean;
   readonly #credentials: CredentialStore | null;
   readonly #onWiped: ((receipt: WipeReceipt) => Promise<void>) | null;
+  readonly #secrets: SecretsSettings | null;
+  readonly #secretsListeners = new Set<(secrets: Secrets) => void>();
   /** Told to wipe itself: no cycle, timer or stream starts again. */
   #wiped = false;
 
@@ -270,6 +309,7 @@ export class SyncEngine {
     this.#isVisible = options.isVisible ?? (() => document.visibilityState === "visible");
     this.#credentials = options.credentials ?? null;
     this.#onWiped = options.onWiped ?? null;
+    this.#secrets = options.secrets ?? null;
   }
 
   // --- Status for the UI (useSyncExternalStore) -------------------------
@@ -280,6 +320,17 @@ export class SyncEngine {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
   };
+
+  /** Calls `listener` with the Secrets settings another device changed, once they are stored. */
+  onSecrets = (listener: (secrets: Secrets) => void): (() => void) => {
+    this.#secretsListeners.add(listener);
+    return () => this.#secretsListeners.delete(listener);
+  };
+
+  /** The owner changed the Secrets settings here: send them soon. */
+  secretsChanged(): void {
+    this.#schedule(LOCAL_CHANGE_DELAY_MS, { sooner: true });
+  }
 
   #setStatus(changes: Partial<SyncStatus>): void {
     this.#status = { ...this.#status, ...changes };
@@ -335,12 +386,12 @@ export class SyncEngine {
     const previous = this.#config ?? this.#disconnected;
     const sameAccount = previous?.serverUrl === serverUrl && previous.account.id === account.id;
     if (!sameAccount) {
-      await this.#store.resetSync();
+      await this.#resetSync();
       await this.#saveKey(null, null); // Another account has another key.
     }
     if (handed) {
       // As unlocking: a key this device has not held means the server's notes were made without it.
-      if (handed.keyId !== this.#keyId) await this.#store.resetSync();
+      if (handed.keyId !== this.#keyId) await this.#resetSync();
       await this.#saveKey(handed.keyId, handed.key);
     }
     this.#closeStream();
@@ -370,7 +421,7 @@ export class SyncEngine {
       throw new NoKeyError();
     }
     const key = await unlock(record, passphrase);
-    if (record.keyId !== this.#keyId) await this.#store.resetSync();
+    if (record.keyId !== this.#keyId) await this.#resetSync();
     await this.#saveKey(record.keyId, key);
     this.#failures = 0;
     this.#setStatus({ state: "idle", lock: null, error: null });
@@ -481,6 +532,15 @@ export class SyncEngine {
       storage: null,
     });
     return { done };
+  }
+
+  /**
+   * Another account or key: everything here is sent to it as new, the
+   * Secrets settings too, and what it has is taken in.
+   */
+  async #resetSync(): Promise<void> {
+    await this.#store.resetSync();
+    await this.#store.saveMeta(SECRETS_KEY, undefined);
   }
 
   async #loadKey(): Promise<void> {
@@ -669,13 +729,15 @@ export class SyncEngine {
         return;
       }
       let pushed = await this.#push(client);
-      let changed = pushed.tried + (await this.#pull(client));
+      const pulled = await this.#pull(client);
+      let changed = pushed.tried + pulled.count;
       const released = (await this.#store.pulled?.()) ?? false;
       if ((await this.#resolveConflicts(client)) || released) {
         // Upload the local versions that won right away, and what the pull released.
         pushed = await this.#push(client);
         changed += pushed.tried;
       }
+      await this.#syncSecrets(client, pulled.secretsRevision);
       this.#failures = 0;
       // What was sent or received changes how full the storage is.
       const known = await this.#accountState(client, wasUnpaid || changed > 0);
@@ -876,8 +938,11 @@ export class SyncEngine {
     return false;
   }
 
-  /** Applies every change on the server; returns how many there were. */
-  async #pull(client: ApiClient): Promise<number> {
+  /**
+   * Applies every change on the server; returns how many there were, and the
+   * revision of the account's Secrets settings (null: the server has none).
+   */
+  async #pull(client: ApiClient): Promise<{ count: number; secretsRevision: number | null }> {
     let cursor = await this.#store.syncCursor();
     let count = 0;
     for (;;) {
@@ -889,8 +954,92 @@ export class SyncEngine {
       count += page.notes.length;
       cursor = page.cursor;
       await this.#store.setSyncCursor(cursor);
-      if (!page.more) return count;
+      if (!page.more) return { count, secretsRevision: page.secretsRevision };
     }
+  }
+
+  /**
+   * Keeps the Secrets settings in step with the account's (ADR-035): sends
+   * them when they changed here, takes the server's when its revision moved.
+   * Changed on both sides, the later change wins. A server from before
+   * synced secrets (`serverRevision` null) is left alone.
+   */
+  async #syncSecrets(client: ApiClient, serverRevision: number | null): Promise<void> {
+    const settings = this.#secrets;
+    if (!settings || serverRevision === null) return;
+    let state = parseSecretsSync(await this.#store.loadMeta(SECRETS_KEY));
+    const local = await settings.read();
+    if (secretsText(local) === state.synced) {
+      if (serverRevision === state.revision) return;
+      const remote = await client.secrets();
+      if (remote.secrets !== null) {
+        await this.#takeSecrets(remote, local);
+        return;
+      }
+      // The server has none (or none it can open): ours, if any, go there.
+      state = { revision: remote.revision, synced: secretsText(NO_SECRETS) };
+      if (secretsText(local) === state.synced) {
+        await this.#store.saveMeta(SECRETS_KEY, state);
+        return;
+      }
+    }
+    let send = local;
+    let base = state.revision;
+    // Twice at most: once over what this device knew, once over what it
+    // learned from a conflict. Another change still in between waits for
+    // the next cycle.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const stored = await client.putSecrets(send, base);
+        if (send !== local) await this.#writeSecrets(send, local);
+        await this.#store.saveMeta(SECRETS_KEY, {
+          revision: stored.revision,
+          synced: secretsText(send),
+        } satisfies SecretsSync);
+        return;
+      } catch (error) {
+        if (
+          error instanceof ApiError &&
+          error.status === 409 &&
+          (error.code === "key_mismatch" || error.code === "encryption_required")
+        ) {
+          throw new KeyChangedError(null);
+        }
+        if (!(error instanceof SecretsConflictError)) throw error;
+        const settled = settleSecrets(local, error.current);
+        if ("take" in settled) {
+          await this.#takeSecrets(error.current, local);
+          return;
+        }
+        send = settled.push;
+        base = error.current.revision;
+      }
+    }
+  }
+
+  /** Takes the server's Secrets settings in place of `local`, the ones read before. */
+  async #takeSecrets(remote: RemoteSecrets, local: Secrets): Promise<void> {
+    const taken = takenSecrets(remote);
+    if (secretsText(taken) !== secretsText(local) && !(await this.#writeSecrets(taken, local))) {
+      return; // Changed here meanwhile: the next cycle settles it.
+    }
+    await this.#store.saveMeta(SECRETS_KEY, {
+      revision: remote.revision,
+      synced: secretsText(taken),
+    } satisfies SecretsSync);
+  }
+
+  /**
+   * Stores `secrets` in place of `local`, unless the owner changed them here
+   * meanwhile, and tells the app; returns whether it did.
+   */
+  async #writeSecrets(secrets: Secrets, local: Secrets): Promise<boolean> {
+    const settings = this.#secrets;
+    if (!settings) return false;
+    if (secretsText(await settings.read()) !== secretsText(local)) return false;
+    await settings.write(secrets);
+    for (const listener of this.#secretsListeners) listener(secrets);
+    return true;
   }
 
   /**

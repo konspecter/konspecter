@@ -1,7 +1,8 @@
 # ADR-034: Secret tags hide conspects behind a PIN on screen
 
 Status: accepted (2026-12-11). Builds on spoilers ([ADR-033](ADR-033-spoilers.md)), which hide
-a phrase; this hides a whole note.
+a phrase; this hides a whole note. The settings sync since
+[ADR-035](ADR-035-synced-secrets.md), which changes decision 1 and the last consequence.
 
 ## Context
 
@@ -46,4 +47,6 @@ It is about the screen only: the files are not to change.
 - A title, the window title and tag suggestions still show; a word in a secret note still finds
   it in a search (the snippet is masked).
 - Secrets are per device: another device shows the notes until it is set up the same way.
+  Superseded by [ADR-035](ADR-035-synced-secrets.md): they sync, and a forgotten PIN is reset
+  on the site.
 - The PIN protects against a glance, not an attacker; the docs say so.

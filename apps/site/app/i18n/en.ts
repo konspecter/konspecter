@@ -237,6 +237,16 @@ export const en = {
   "settings.status.past_due": "Payment failed",
   "settings.status.canceled": "Ends {date}",
   "settings.status.expired": "Not active",
+  "settings.secrets.title": "Secrets",
+  "settings.secrets.lead":
+    "In the app, a PIN keeps secret conspects off the screen until it is typed, and every device you sync uses the same one. Forgot it? Reset it here: every device drops it, and you set a new one on any of them in Settings → Secrets. The secret tags stay.",
+  "settings.secrets.reset": "Reset the secrets PIN",
+  "settings.secrets.done": "The PIN is reset. Each device drops it the next time it syncs.",
+  "settings.secrets.wasReset":
+    "The PIN was reset on {date}. Set a new one in the app, in Settings → Secrets, on any device.",
+  "settings.secrets.none": "No device has synced a PIN yet.",
+  "settings.secrets.failed":
+    "The secrets settings could not be loaded. Reload the page to try again.",
   "settings.name.title": "Your name",
   "settings.name.label": "Name",
   "settings.name.hint": "Used to greet you on this page. Leave it empty to see your email instead.",

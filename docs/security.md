@@ -31,6 +31,12 @@ What Konspecter protects, from whom, and how. Every item below has tests unless 
 - **On the device** the key is a non-extractable `CryptoKey` in IndexedDB: the app's
   scripts can use it, but its bytes cannot be read back out. Disconnecting (or being
   disconnected) forgets it.
+- **The secret notes' PIN syncs sealed too.** The Secrets settings (the PIN's salted
+  SHA-256 hash, the secret tags) are one envelope under the same key, sealed for `/secrets`
+  ([ADR-035](architecture/decisions/ADR-035-synced-secrets.md)): a four-digit PIN's hash is
+  reversed at once, so the server must not see it. A signed-in site session can reset the PIN
+  on every device (the server marks the record; it cannot open it). The PIN guards the screen
+  against a glance, not someone who holds the account or the device.
 - **What it does not hide:** note ids, sizes, revision counts and timing. A server could
   hand a device an older ciphertext of a note (rollback), which is not detected.
 - **Where to unlock:** the site's Encryption section runs JavaScript served by the server,

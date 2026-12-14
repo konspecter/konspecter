@@ -26,8 +26,8 @@ On the desktop the notes are files, synced through `FolderSync` instead of `Note
   logs every change (`seq`, `note_id`, `revision`, `operation`).
 - `GET /api/sync?since=<cursor>&limit=<n>` returns the notes changed after the cursor, in
   sequence order and in their current state. Deleted notes are included as tombstones
-  (`deleted_at`). It also returns the next `cursor`, whether there is `more`, and the
-  account's current `key_id`.
+  (`deleted_at`). It also returns the next `cursor`, whether there is `more`, the
+  account's current `key_id` and the revision of its Secrets settings (`secrets_revision`).
 - Notes arrive and leave as envelopes (`content`); a write under any key but the current
   one is refused (`409 encryption_required` / `key_mismatch`). A note may carry the name of
   its library folder (`folder`), an envelope too; a write without one keeps it
@@ -179,6 +179,27 @@ their banner and link to the original.
 Tested with two and three devices editing one note concurrently, a late offline edit, edit
 against delete, delete against edit, identical re-uploads after reconnecting, the change
 stream, and the real server.
+
+## The Secrets settings
+
+The Secrets settings (the PIN that guards secret notes on screen, the secret tags, Hide in
+navigation) sync as one record per account, sealed like a note for `/secrets`
+([ADR-035](decisions/ADR-035-synced-secrets.md)). `SyncEngine` reads and writes them through
+its `secrets` option (main.tsx: the stored settings) and tells the app with `onSecrets`; the
+app stamps them (`updated`) when the owner changes them and calls `secretsChanged()`.
+
+- After the pull, the engine compares the device's secrets with those last synced (`secretsSync`
+  in `meta`: the revision and their text). Changed here, they are sent (`PUT /api/secrets` at
+  that revision); unchanged, the server's are fetched only when `secrets_revision` moved.
+- **The later change wins** (`domain/secret/synced.ts`): a `409` brings the server's record,
+  and the later `updated` stays, a tie going to the server. Secrets from before they synced
+  have no stamp: they lose to the account's, or are sent when it has none.
+- **A PIN reset on the site** marks the record (`pin_reset_at`): each device takes it without
+  its PIN and keeps the tags. Against a reset, a local change that is later keeps its tags and
+  choice but not its PIN. A new PIN set anywhere clears the mark.
+- `resetSync` (another account or key) forgets `secretsSync`, so the secrets are sent again. A
+  record that does not open counts as none and is replaced. A server without
+  `secrets_revision` (older) leaves the secrets on the device.
 
 ## The desktop folder
 

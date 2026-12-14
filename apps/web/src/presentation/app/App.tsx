@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import {
   DEFAULT_SETTINGS,
@@ -13,7 +13,8 @@ import type { BackButton } from "../../infrastructure/mobile/mobile";
 import type { SyncEngine } from "../../infrastructure/sync/sync-engine";
 import { Layout } from "../components/Layout";
 import { ReformatPrompts } from "../components/ReformatPrompt";
-import { SecretsContext, secretView } from "../components/secrets";
+import { touchSecrets } from "../../domain/secret/secrets";
+import { pinResetPage, SecretsContext, secretView } from "../components/secrets";
 import { preloadEditor } from "../editors/LazyNoteEditor";
 import { preloadReader } from "../markdown/LazyMarkdownView";
 import { NotFoundPage } from "../pages/NotFoundPage";
@@ -60,6 +61,10 @@ function deviceStorage(): Storage | null {
   } catch {
     return null;
   }
+}
+
+function noSubscription(): () => void {
+  return () => undefined;
 }
 
 /** Runs `task` once the browser has nothing more urgent to do. */
@@ -126,14 +131,28 @@ export function App({
     [store],
   );
 
+  // Changed here, the Secrets settings are stamped and sent to the other
+  // devices; changed on another, they arrive already stored (ADR-035).
   const saveSettings = useCallback(
-    async (next: Settings) => {
+    async (changed: Settings) => {
+      const secretsChanged = changed.secrets !== settings.secrets;
+      const next = secretsChanged
+        ? { ...changed, secrets: touchSecrets(changed.secrets, new Date()) }
+        : changed;
       // Before the re-render, so that it is in the new language.
       if (next.language !== settings.language) applyLanguage(next.language);
       setSettings(next);
       await persistSettings?.(next);
+      if (secretsChanged) sync?.secretsChanged();
     },
-    [persistSettings, settings.language],
+    [persistSettings, settings.language, settings.secrets, sync],
+  );
+  useEffect(
+    () =>
+      sync?.onSecrets((secrets) => {
+        setSettings((current) => ({ ...current, secrets }));
+      }),
+    [sync],
   );
   // The top bar's toggles change settings too; a failed save keeps the change
   // for the session (Settings reports such failures).
@@ -150,7 +169,14 @@ export function App({
     [saveSettings, settings],
   );
 
-  const secrets = useMemo(() => secretView(settings.secrets), [settings.secrets]);
+  // A string, so that the app renders again only when it changes, not on every sync.
+  const resetPage = useSyncExternalStore(sync?.subscribe ?? noSubscription, () =>
+    pinResetPage(sync?.getStatus().serverUrl ?? null),
+  );
+  const secrets = useMemo(
+    () => secretView(settings.secrets, resetPage),
+    [settings.secrets, resetPage],
+  );
 
   const notePage = (
     <NotePage

@@ -344,6 +344,7 @@ type accountSetup struct {
 	store   *fakeAccounts
 	mailer  *fakeMailer
 	devices *fakeDevices
+	notes   *fakeRepository
 }
 
 func newAccountServer(t *testing.T, change func(*Accounts)) accountSetup {
@@ -362,8 +363,8 @@ func newAccountServer(t *testing.T, change func(*Accounts)) accountSetup {
 	if change != nil {
 		change(&config)
 	}
-	server, _, _ := newTestServerWith(t, Options{Accounts: &config})
-	return accountSetup{server: server, store: store, mailer: mailer, devices: known}
+	server, repository, _ := newTestServerWith(t, Options{Accounts: &config})
+	return accountSetup{server: server, store: store, mailer: mailer, devices: known, notes: repository}
 }
 
 // browser is a site visitor: it keeps cookies and sends the site's Origin.

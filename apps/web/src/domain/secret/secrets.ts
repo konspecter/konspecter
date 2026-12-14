@@ -5,7 +5,8 @@ import { parseTagChain, type TagNode } from "../tag/tags";
  * Secrets (ADR-034): tags that make a note secret on this screen. A secret
  * note's text shows only after the PIN; with `hidden`, its tags and the note
  * leave the navigation (a search still finds it). Only the app's screen: the
- * files, sync and exports are untouched.
+ * files, the notes' sync and exports are untouched. The settings themselves
+ * sync, so every device has the same PIN and tags (ADR-035).
  */
 
 /** A PIN, kept as a salted SHA-256 hash (hex), never as typed. */
@@ -18,9 +19,14 @@ export type Secrets = {
   readonly hidden: boolean;
   /** Null until a PIN is set; secret tags do nothing without one. */
   readonly pin: PinHash | null;
+  /**
+   * When the owner last changed them (ISO 8601), on whichever device; null
+   * for none since before they synced. The later change wins (ADR-035).
+   */
+  readonly updated: string | null;
 };
 
-export const NO_SECRETS: Secrets = { tags: [], hidden: false, pin: null };
+export const NO_SECRETS: Secrets = { tags: [], hidden: false, pin: null, updated: null };
 
 /** A PIN is four digits. */
 export const PIN_LENGTH = 4;
@@ -46,7 +52,16 @@ export function parseSecrets(value: unknown): Secrets {
     tags: [...new Set(tags.filter((tag): tag is string => tag !== null))],
     hidden: record.hidden === true,
     pin: parsePin(record.pin),
+    updated:
+      typeof record.updated === "string" && !Number.isNaN(Date.parse(record.updated))
+        ? record.updated
+        : null,
   };
+}
+
+/** The secrets as the owner changed them at `now`. */
+export function touchSecrets(secrets: Secrets, now: Date): Secrets {
+  return { ...secrets, updated: now.toISOString() };
 }
 
 /**

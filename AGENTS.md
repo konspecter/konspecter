@@ -89,6 +89,7 @@ All planned phases are done. New work needs a new plan in `.claude/plans/`.
 | One tree   | Every note named for its folder; a disconnect reaches every device (032)    | Done   |
 | Spoilers   | Blur tool and `Mod-Shift-H`: `\|\|phrase\|\|` blurred until clicked (033)   | Done   |
 | Secrets    | Secret tags: a PIN before the text, stamps, hidden in navigation (034)      | Done   |
+| Sync PIN   | Secrets settings sync sealed; a forgotten PIN is reset on the site (035)    | Done   |
 
 Where the packages are described: UI architecture: `docs/architecture/ui.md`; languages:
 `docs/architecture/i18n.md`; server and API: `docs/architecture/server.md`; sync:
@@ -101,7 +102,8 @@ over by QR code (ADR-025), the canonical domain with an address per language (AD
 pins in the frontmatter (ADR-027), tags suggested as they are typed (ADR-028), disconnecting
 and wiping a device (ADR-029), several library folders at once (ADR-030), folders that sync
 by name (ADR-031), a disconnected folder leaving every device (ADR-032), spoilers that blur
-phrases on screen (ADR-033) and secret tags that hide notes behind a PIN (ADR-034).
+phrases on screen (ADR-033), secret tags that hide notes behind a PIN (ADR-034) and the
+Secrets settings synced, with a forgotten PIN reset on the site (ADR-035).
 
 ## Working rules
 

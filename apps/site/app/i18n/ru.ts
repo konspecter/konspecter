@@ -234,6 +234,17 @@ export const ru: Dictionary = {
   "settings.status.past_due": "Платёж не прошёл",
   "settings.status.canceled": "До {date}",
   "settings.status.expired": "Не активна",
+  "settings.secrets.title": "Секреты",
+  "settings.secrets.lead":
+    "В приложении PIN-код скрывает секретные конспекты с экрана, пока его не введут, и на всех синхронизированных устройствах он один. Забыли его? Сбросьте здесь: он пропадёт на всех устройствах, а новый можно задать на любом в «Настройки → Секреты». Секретные теги останутся.",
+  "settings.secrets.reset": "Сбросить PIN-код секретов",
+  "settings.secrets.done":
+    "PIN-код сброшен. Каждое устройство забудет его при следующей синхронизации.",
+  "settings.secrets.wasReset":
+    "PIN-код сброшен {date}. Задайте новый в приложении, в «Настройки → Секреты», на любом устройстве.",
+  "settings.secrets.none": "Ни одно устройство ещё не синхронизировало PIN-код.",
+  "settings.secrets.failed":
+    "Не удалось загрузить настройки секретов. Обновите страницу, чтобы попробовать снова.",
   "settings.name.title": "Ваше имя",
   "settings.name.label": "Имя",
   "settings.name.hint":

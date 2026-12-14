@@ -9,7 +9,7 @@ import {
 } from "../../domain/secret/secrets";
 import { useErrorMessage } from "../hooks/use-error-message";
 import { t } from "../i18n/i18n";
-import { PinField, usePinCheck } from "./SecretLock";
+import { ForgotPin, PinField, usePinCheck } from "./SecretLock";
 
 type SecretSettingsProps = {
   secrets: Secrets;
@@ -124,6 +124,7 @@ function Unlock({ pin, onUnlock }: { pin: PinHash; onUnlock: () => void }) {
           describedBy={hintId}
         />
       </div>
+      <ForgotPin className="setting-hint" />
     </div>
   );
 }

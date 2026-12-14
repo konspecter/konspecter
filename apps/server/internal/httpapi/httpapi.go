@@ -19,10 +19,11 @@ import (
 	"konspecter/server/internal/devices"
 	"konspecter/server/internal/keys"
 	"konspecter/server/internal/notes"
+	"konspecter/server/internal/secrets"
 )
 
-// NoteRepository is the storage the API needs for notes and the content key
-// they are encrypted with.
+// NoteRepository is the storage the API needs for notes, the content key
+// they are encrypted with, and the Secrets settings, encrypted with it too.
 type NoteRepository interface {
 	ListNotes(ctx context.Context, userID string) ([]notes.Note, error)
 	GetNote(ctx context.Context, userID, id string) (notes.Note, error)
@@ -35,6 +36,10 @@ type NoteRepository interface {
 	CurrentKeyID(ctx context.Context, userID string) (string, error)
 	PutKey(ctx context.Context, userID string, key keys.Key, base *time.Time) (keys.Key, error)
 	DeleteKey(ctx context.Context, userID string) error
+	SecretSettings(ctx context.Context, userID string) (secrets.Settings, error)
+	SecretsRevision(ctx context.Context, userID string) (int64, error)
+	PutSecretSettings(ctx context.Context, userID, content, keyID string, base int64) (secrets.Settings, error)
+	ResetSecretPIN(ctx context.Context, userID string) (secrets.Settings, error)
 }
 
 // Authenticator resolves bearer tokens to the devices (apps) they were
@@ -149,6 +154,7 @@ func NewHandler(repository NoteRepository, authenticator Authenticator, logger *
 	mux.Handle("GET /api/sync", a.withDevice(a.entitledDevice(a.changes)))
 	mux.Handle("GET /api/events", a.withDevice(a.entitledDevice(a.events)))
 	a.registerKeyRoutes(mux)
+	a.registerSecretRoutes(mux)
 	a.registerBillingRoutes(mux)
 	mux.Handle("DELETE /api/tokens/current", a.signingOut(a.revokeCurrentToken))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
@@ -236,15 +242,22 @@ func (a *api) changes(w http.ResponseWriter, r *http.Request, device auth.Device
 		a.internalError(w, r, err)
 		return
 	}
+	// The Secrets settings' revision: a client holding another fetches them.
+	secretsRevision, err := a.notes.SecretsRevision(r.Context(), user.ID)
+	if err != nil {
+		a.internalError(w, r, err)
+		return
+	}
 	out := make([]noteJSON, 0, len(changed))
 	for _, n := range changed {
 		out = append(out, toJSON(n))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"notes":  out,
-		"cursor": next,
-		"more":   len(changed) == int(limit),
-		"key_id": nullable(keyID),
+		"notes":            out,
+		"cursor":           next,
+		"more":             len(changed) == int(limit),
+		"key_id":           nullable(keyID),
+		"secrets_revision": secretsRevision,
 	})
 }
 

@@ -22,6 +22,7 @@ apps/server/
 ├── internal/config/        typed settings from the environment and .env
 ├── internal/notes/         Note, ids, the encrypted envelope (ParseEnvelope), errors
 ├── internal/keys/          an account's wrapped content key and its validation
+├── internal/secrets/       an account's Secrets settings, encrypted (ADR-035)
 ├── internal/auth/          User, Device, Session; API tokens and bearer header parsing
 ├── internal/accounts/      passwords (argon2id), email codes, reset tokens, identities, names
 ├── internal/devices/       device codes and user codes (RFC 8628), connect codes, app descriptions
@@ -35,7 +36,8 @@ apps/server/
 └── migrations/             ordered SQL files, embedded into the binary
 ```
 
-`httpapi` defines the interfaces it consumes: `NoteRepository` (notes and keys),
+`httpapi` defines the interfaces it consumes: `NoteRepository` (notes, keys and the Secrets
+settings),
 `Authenticator` (bearer tokens to devices), `AccountStore`, `DeviceStore`, `EntitlementStore`
 and `Mailer`. The PostgreSQL `DB` satisfies all the storage ones, and handler tests use
 in-memory fakes.
@@ -57,6 +59,7 @@ in-memory fakes.
 | `notes`                 | `(user_id, id)`, `content` (envelope), `key_id`, `revision`, timestamps, `deleted_at`, `change_seq`      |
 | `sync_changes`          | the change log: `(user_id, seq)`, `note_id`, `revision`, `operation`                                     |
 | `entitlements`          | paid sync: whether each account may sync, and until when                                                 |
+| `secret_settings`       | the Secrets settings (envelope): `user_id`, `content`, `revision`, `pin_reset_at`, `updated_at`          |
 
 `users` also keeps `locale`, the language of its emails, and `sync_quota`: a storage quota
 of the account's own (null: the server's `KONSPECTER_SYNC_QUOTA`).
@@ -119,7 +122,7 @@ may not contain unknown fields. Errors look like `{"error": {"code": "…", "mes
 | `PUT /api/notes/{id}`        | `{content, base_revision, folder?}` | 200 note (restores a deleted note at its revision)                                                                  | 404, 409 `revision_conflict`, 409 key (\*), 507 `quota_exceeded`            |
 | `GET /api/quota`             | (no auth)                           | 200 `{quota}`: the server's quota in bytes, for the terms                                                           |                                                                             |
 | `DELETE /api/notes/{id}`     | `?base_revision=N`, `{folder?}`     | 204                                                                                                                 | 404, 409 `revision_conflict`                                                |
-| `GET /api/sync`              | `?since=cursor&limit=1..500`        | 200 `{notes, cursor, more, key_id}` (tombstones included)                                                           | 400                                                                         |
+| `GET /api/sync`              | `?since=cursor&limit=1..500`        | 200 `{notes, cursor, more, key_id, secrets_revision}` (tombstones included)                                         | 400                                                                         |
 | `GET /api/events`            |                                     | 200 `text/event-stream` (see below)                                                                                 | 401, 429 `too_many_streams`, 503                                            |
 | `DELETE /api/tokens/current` |                                     | 204 (this device signs out and leaves the account's list; also a device asked to wipe itself, which so says it has) | 401                                                                         |
 
@@ -153,7 +156,25 @@ conflict. Of concurrent writers with the same base revision, exactly one wins (t
 
 Without `updated_at` a PUT sets up the first key (a second one is a conflict). With the
 `updated_at` it read, it re-wraps the current key for a new passphrase. A new `key_id`
-needs a reset (`DELETE`) first. See [ADR-017](decisions/ADR-017-end-to-end-encryption.md).
+needs a reset (`DELETE`) first, which deletes the Secrets settings too. See
+[ADR-017](decisions/ADR-017-end-to-end-encryption.md).
+
+### The Secrets settings
+
+| Method & path                 | Auth           | Body                       | Success                                             | Errors                                                       |
+| ----------------------------- | -------------- | -------------------------- | --------------------------------------------------- | ------------------------------------------------------------ |
+| `GET /api/secrets`            | token, session |                            | 200 `{content, revision, pin_reset_at, updated_at}` |                                                              |
+| `PUT /api/secrets`            | token (synced) | `{content, base_revision}` | 200 the same, `pin_reset_at` cleared                | 400 `invalid_content`, 409 `revision_conflict`, 409 key (\*) |
+| `POST /api/secrets/reset-pin` | session        |                            | 200 the same, `pin_reset_at` set (revision 0: none) | 403 `forbidden_origin`                                       |
+
+One record per account: the PIN's hash, the secret tags and Hide in navigation, as one
+envelope under the account's key, up to 64 KiB
+([ADR-035](decisions/ADR-035-synced-secrets.md)). Revision 0 and `content: null` mean no
+device has sent any. A `PUT` applies only at `base_revision` (0 to make the first); otherwise
+`409` with `"current"`. The server cannot open the record, so a PIN reset only sets
+`pin_reset_at` and moves the revision: the devices take the record without its PIN, and the
+next `PUT` clears the mark. Every change is a change event, and `secrets_revision` in
+`/api/sync` tells a device whether to fetch it.
 
 ### Sign-in (the site; session cookie, `Origin` checked)
 

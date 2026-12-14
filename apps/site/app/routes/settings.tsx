@@ -22,6 +22,7 @@ import { Encryption } from "../encryption";
 import { useLocale, useT } from "../i18n/i18n";
 import { homePath, readPreferences } from "../preferences.server";
 import { forgetKey, forgetKeyThenSubmit } from "../remembered-key";
+import { parseSecrets, SecretsSection } from "../secrets-section";
 import {
   encryptedOf,
   parseBilling,
@@ -38,8 +39,8 @@ import type { Route } from "./+types/settings";
  * connecting an app by QR code, the connected devices (each can be
  * disconnected: it stops syncing and keeps its conspects; or disconnected
  * and wiped, after a dialog, so it erases them the next time it goes online;
- * no new one is connected while the account does not sync), encryption, and
- * deleting the account. Plain forms, so the page works without JavaScript,
+ * no new one is connected while the account does not sync), encryption,
+ * resetting the secrets PIN, and deleting the account. Plain forms, so the page works without JavaScript,
  * except the encryption, which runs in the browser (encryption.tsx).
  */
 
@@ -64,12 +65,13 @@ function signInAgainOn401(request: Request, result: ApiResult<unknown>): void {
 export async function loader({ request, context }: Route.LoaderArgs) {
   requireUser(request, context);
   const { locale } = readPreferences(request);
-  const [account, devices, billing, plans, keys] = await Promise.all([
+  const [account, devices, billing, plans, keys, secrets] = await Promise.all([
     callApi(request, "/api/account"),
     callApi(request, "/api/devices"),
     callApi(request, `/api/subscription?locale=${locale}`),
     callApi(request, `/api/billing/plans?locale=${locale}`),
     callApi(request, "/api/keys"),
+    callApi(request, "/api/secrets"),
   ]);
   signInAgainOn401(request, account);
   const parsed = parseAccount(account.data);
@@ -81,6 +83,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     account: parsed,
     devices: parsedDevices,
     devicesFailed: devices.error !== null,
+    // Whether a device synced its Secrets settings, to reset their PIN.
+    secrets: parseSecrets(secrets.data),
     // No app is connected while the account does not sync; null when not known.
     syncing: syncWorks(billing.data, now),
     // What is left to set up before sync runs, said once it is paid.
@@ -108,6 +112,7 @@ type Intent =
   | "wipe"
   | "forget"
   | "delete"
+  | "reset-pin"
   | "subscribe"
   | "trial"
   | "cancel"
@@ -162,6 +167,13 @@ export async function action({ request }: Route.ActionArgs) {
     const code = parseConnectCode(result.data);
     if (result.error || !code) return failed("connect", result);
     return { intent: "connect", error: null, connect: code } satisfies ActionResult;
+  }
+
+  if (intent === "reset-pin") {
+    const result = await callApi(request, "/api/secrets/reset-pin", { method: "POST" });
+    signInAgainOn401(request, result);
+    if (result.error) return failed("reset-pin", result);
+    return { intent: "reset-pin", error: null } satisfies ActionResult;
   }
 
   if (intent === "disconnect") {
@@ -246,6 +258,7 @@ export default function Settings() {
     account,
     devices,
     devicesFailed,
+    secrets,
     syncing,
     setup,
     billing,
@@ -360,6 +373,12 @@ export default function Settings() {
           )}
         </section>
 
+        <SecretsSection
+          secrets={secrets}
+          error={errorOf("reset-pin")}
+          reset={result?.intent === "reset-pin" && !result.error}
+        />
+
         <section className="settings-section" id="name" aria-labelledby="name-heading">
           <h2 id="name-heading">{t("settings.name.title")}</h2>
           <Form method="post" className="settings-form">
@@ -468,6 +487,7 @@ function SectionNav({ billing, devices }: { billing: Billing | null; devices: nu
       label: t("settings.devices.title"),
       status: devices === null ? null : String(devices),
     },
+    { id: "secrets", label: t("settings.secrets.title") },
     { id: "name", label: t("settings.name.title") },
     { id: "delete", label: t("settings.delete.title"), tone: "danger" },
   ];

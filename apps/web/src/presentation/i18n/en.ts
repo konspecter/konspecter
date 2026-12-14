@@ -412,7 +412,7 @@ source, or delete this conspect when you are done.
 
   "settings.group.secrets": "Secrets",
   "secrets.intro":
-    "Tags that make a conspect secret on this screen: its text shows only after the PIN. Handy when streaming. Only the app hides it: the files, sync and exports stay as they are.",
+    "Tags that make a conspect secret on this screen: its text shows only after the PIN. Handy when streaming. Only the app hides it: the files, sync and exports stay as they are. With sync, the PIN and these settings are the same on every device.",
   "secrets.pin": "PIN",
   "secrets.pinHint":
     "Four digits, asked before a secret conspect shows. Set one to use secret tags.",
@@ -442,6 +442,11 @@ source, or delete this conspect when you are done.
   "secret.wrongPin": "Wrong PIN. Try again.",
   "secret.pin": "PIN",
   "secret.show": "Show",
+  "secret.forgotSynced":
+    "Forgot the PIN? Reset it in your account's settings on the site: every device drops it, and you set a new one on any of them.",
+  "secret.resetOnSite": "Reset on the site",
+  "secret.forgotHere":
+    "Forgot the PIN? Settings → Reset to factory settings clears it, with everything else the app keeps here.",
   "secret.mark": "Secret",
 
   "ignore.title": "Ignored files",

@@ -158,6 +158,27 @@ describe("settings", () => {
     ]);
   });
 
+  it("loads whether a device synced secrets, and resets their PIN through the API", async () => {
+    stubApi({
+      "GET /api/account": () => Response.json({ email: "ann@example.com", name: "" }),
+      "GET /api/devices": () => Response.json({ devices: [] }),
+      "GET /api/secrets": () =>
+        Response.json({ content: "ksp1.k.x", revision: 2, pin_reset_at: null, updated_at: null }),
+    });
+    const loaded = await settingsLoader(args(new Request("http://site.test/settings")));
+    expect(loaded.secrets).toEqual({ synced: true, pinResetAt: null });
+
+    const calls = stubApi({
+      "POST /api/secrets/reset-pin": () =>
+        Response.json({ revision: 3, pin_reset_at: "2026-10-05T12:00:00Z" }),
+    });
+    expect(await settingsAction(args(post("/settings", { intent: "reset-pin" })))).toEqual({
+      intent: "reset-pin",
+      error: null,
+    });
+    expect(calls.map((c) => c.call)).toEqual(["POST /api/secrets/reset-pin"]);
+  });
+
   it("returns the API's refusal to delete to the form", async () => {
     stubApi({
       "DELETE /api/account": () =>
@@ -206,7 +227,8 @@ describe("settings", () => {
     billing: unknown = null,
     syncing: boolean | null = true,
     // What a reload after the action answers, if not the same.
-    reloaded?: { devicesFailed: boolean; syncing: boolean | null },
+    reloaded?: { devicesFailed?: boolean; syncing?: boolean | null; secrets?: unknown },
+    secrets: unknown = { synced: true, pinResetAt: null },
   ) {
     let reloads = 0;
     const Stub = createRoutesStub([
@@ -224,6 +246,7 @@ describe("settings", () => {
               devices,
               devicesFailed: false,
               syncing,
+              secrets,
               ...(reloads++ > 0 ? reloaded : {}),
               billing,
               gateways: [],
@@ -231,11 +254,13 @@ describe("settings", () => {
             }),
             action: async ({ request }: { request: Request }) => {
               const intent = (await request.formData()).get("intent");
-              return intent === "wipe"
-                ? { intent, error: null, wiped: "Firefox on Linux" }
-                : intent === "forget"
-                  ? { intent, error: null, forgotten: "Old phone" }
-                  : { intent: "disconnect", error: null, disconnected: "Firefox on Linux" };
+              return intent === "reset-pin"
+                ? { intent, error: null }
+                : intent === "wipe"
+                  ? { intent, error: null, wiped: "Firefox on Linux" }
+                  : intent === "forget"
+                    ? { intent, error: null, forgotten: "Old phone" }
+                    : { intent: "disconnect", error: null, disconnected: "Firefox on Linux" };
             },
           },
         ],
@@ -292,6 +317,7 @@ describe("settings", () => {
       "#encryption",
       "#connect",
       "#devices",
+      "#secrets",
       "#name",
       "#delete",
     ]);
@@ -312,6 +338,31 @@ describe("settings", () => {
     lastSyncAt: "2026-10-05T11:55:00Z",
     wipeRequestedAt: null,
   };
+
+  it("resets the secrets PIN, then says a device sets a new one", async () => {
+    renderSettings({ name: "Ann", recentSignIn: true }, [], null, true, {
+      secrets: { synced: true, pinResetAt: "2026-10-05T12:00:00Z" },
+    });
+    const section = await screen.findByRole("region", { name: "Secrets" });
+
+    await userEvent
+      .setup()
+      .click(within(section).getByRole("button", { name: "Reset the secrets PIN" }));
+
+    expect(await within(section).findByRole("status")).toHaveTextContent("The PIN is reset.");
+    expect(section).toHaveTextContent("The PIN was reset on October 5, 2026.");
+    expect(within(section).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("offers no PIN reset while no device synced one", async () => {
+    renderSettings({ name: "Ann", recentSignIn: true }, [], null, true, undefined, {
+      synced: false,
+      pinResetAt: null,
+    });
+    const section = await screen.findByRole("region", { name: "Secrets" });
+    expect(section).toHaveTextContent("No device has synced a PIN yet.");
+    expect(within(section).queryByRole("button")).not.toBeInTheDocument();
+  });
 
   it("asks in a dialog before disconnecting and wiping a device", async () => {
     renderSettings({ name: "Ann", recentSignIn: true }, [linux]);

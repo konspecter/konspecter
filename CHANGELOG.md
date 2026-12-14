@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **One PIN on every device:** with sync, the Secrets settings (the PIN, the secret tags and
+  **Hide in navigation**) are the same on all your devices, end-to-end encrypted like your
+  conspects. Set the PIN once and every device asks for it.
+- **Reset a forgotten PIN on the site:** in your account's settings, **Reset the secrets PIN**
+  takes it off every device; the secret tags stay, and you set a new PIN on any device. The
+  PIN prompt in the apps says where to go.
+
 ## 0.22.0 — 2026-12-11
 
 - **Secret conspects behind a PIN:** in Settings → Secrets, set a four-digit PIN and list secret

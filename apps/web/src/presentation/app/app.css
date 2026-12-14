@@ -3182,3 +3182,16 @@ kbd {
   background: var(--color-field);
   object-fit: cover;
 }
+
+/* What to do about a forgotten PIN, small under the PIN popup's button. */
+.secret-popup-forgot {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.secret-reset-link {
+  color: var(--color-accent);
+  text-decoration: underline;
+}

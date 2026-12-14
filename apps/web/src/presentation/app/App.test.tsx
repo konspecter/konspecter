@@ -2026,7 +2026,13 @@ describe("secrets", () => {
   async function secretSettings(secrets: Partial<Secrets> = {}): Promise<Settings> {
     return {
       ...DEFAULT_SETTINGS,
-      secrets: { tags: ["secret"], hidden: false, pin: await hashPin("1234"), ...secrets },
+      secrets: {
+        tags: ["secret"],
+        hidden: false,
+        pin: await hashPin("1234"),
+        updated: null,
+        ...secrets,
+      },
     };
   }
 
@@ -2058,6 +2064,12 @@ describe("secrets", () => {
     expect(await textEditor()).toHaveTextContent("Open words");
     await userEvent.click(within(sidebar()).getByRole("link", { name: "Diary" }));
     expect(await screen.findByRole("heading", { name: "Secret conspect" })).toBeInTheDocument();
+  });
+
+  it("tells a device that does not sync how to clear a forgotten PIN", async () => {
+    renderApp(await storeWithSecret(), "/conspects/diary", await secretSettings());
+    expect(await screen.findByText(/Reset to factory settings clears it/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reset on the site" })).not.toBeInTheDocument();
   });
 
   it("does nothing without a PIN", async () => {
@@ -2806,6 +2818,62 @@ describe("sync", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Disconnect" }));
     expect(await screen.findByRole("button", { name: "Connect" })).toBeInTheDocument();
+  });
+
+  it("takes the PIN set on another device, and sends one set here (ADR-035)", async () => {
+    const store = await newStore();
+    await store.put(createNote("# Diary\n\nMy words #Secret", daysAgo(1), "diary"));
+    const server = new FakeServer();
+    await server.writeSecrets({
+      tags: ["secret"],
+      hidden: false,
+      pin: await hashPin("1234"),
+      updated: "2026-12-14T10:00:00.000Z",
+    });
+    const sync = new SyncEngine(store, {
+      fetch: server.fetch,
+      scheduler: { set: () => null, clear: () => undefined },
+      isOnline: () => true,
+      secrets: {
+        read: async () => (await store.loadSettings()).secrets,
+        async write(secrets) {
+          await store.saveSettings({ ...(await store.loadSettings()), secrets });
+        },
+      },
+    });
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    render(
+      <MemoryRouter initialEntries={["/conspects/diary"]}>
+        <App store={store} sync={sync} saveSettings={(next) => store.saveSettings(next)} />
+      </MemoryRouter>,
+    );
+    expect(await textEditor()).toHaveTextContent("My words");
+
+    await act(async () => {
+      await sync.connect({ serverUrl: "https://sync.example.com", token: "ksp_ada" });
+      await sync.unlock(TEST_PASSPHRASE);
+    });
+
+    expect(await screen.findByRole("heading", { name: "Secret conspect" })).toBeInTheDocument();
+    expect(screen.getByText(/Reset it in your account's settings on the site/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Reset on the site" }));
+    expect(open).toHaveBeenCalledWith(
+      "https://sync.example.com/settings#secrets",
+      "_blank",
+      "noopener",
+    );
+    open.mockRestore();
+
+    // Hidden in navigation here: the change is stamped and goes to the account.
+    await userEvent.click(within(sidebar()).getByRole("link", { name: "Settings" }));
+    const group = await screen.findByRole("region", { name: "Secrets" });
+    await userEvent.type(within(group).getByLabelText("PIN"), "1234");
+    await userEvent.click(
+      await within(group).findByRole("checkbox", { name: "Hide in navigation" }),
+    );
+    await act(() => sync.syncNow());
+    expect(server.secretsInside).toMatchObject({ tags: ["secret"], hidden: true });
+    expect(server.secretsInside?.updated).not.toBe("2026-12-14T10:00:00.000Z");
   });
 
   it("offers sync on the mobile app's welcome, opening settings on it", async () => {

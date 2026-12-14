@@ -1,4 +1,6 @@
 import { decryptNote, encryptNote, keyFromJson, type KeyRecord } from "@konspecter/crypto";
+import { parseSecrets, type Secrets } from "../../domain/secret/secrets";
+import type { RemoteSecrets } from "../../domain/secret/synced";
 import { parseRemoteNote, type RemoteNote } from "../../domain/sync/sync-state";
 
 export type ServerConfig = {
@@ -58,6 +60,11 @@ export type ChangesPage = {
   readonly more: boolean;
   /** The account's current content key; null when encryption is not set up. */
   readonly keyId: string | null;
+  /**
+   * The revision of the account's Secrets settings (ADR-035); null from a
+   * server from before they synced.
+   */
+  readonly secretsRevision: number | null;
 };
 
 /** The account's content key, unlocked: notes are encrypted and decrypted with it. */
@@ -86,6 +93,17 @@ export class RevisionConflictError extends ApiError {
   constructor(
     message: string,
     readonly current: RemoteNote,
+  ) {
+    super(409, "revision_conflict", message);
+  }
+}
+
+/** The Secrets settings changed meanwhile; `current` is the server's record. */
+export class SecretsConflictError extends ApiError {
+  override readonly name = "SecretsConflictError";
+  constructor(
+    message: string,
+    readonly current: RemoteSecrets,
   ) {
     super(409, "revision_conflict", message);
   }
@@ -294,18 +312,67 @@ export class ApiClient {
     const body = asRecord(
       await this.#request("GET", `api/sync?since=${String(since)}&limit=${String(limit)}`),
     );
-    const { notes, cursor, more, key_id: keyId } = body;
+    const { notes, cursor, more, key_id: keyId, secrets_revision: revision } = body;
     if (!Array.isArray(notes) || typeof cursor !== "number" || typeof more !== "boolean") {
       throw invalid("changes");
     }
     const current = typeof keyId === "string" ? keyId : null;
+    const secretsRevision = typeof revision === "number" ? revision : null;
     // Notes of another key cannot be read: nothing is taken (the cursor stays),
     // and the caller sees keyId and unlocks the current key first.
     if (current !== this.#cipher?.keyId)
-      return { notes: [], cursor: since, more: false, keyId: current };
+      return { notes: [], cursor: since, more: false, keyId: current, secretsRevision };
     const remote: RemoteNote[] = [];
     for (const note of notes as unknown[]) remote.push(await this.#remote(note));
-    return { notes: remote, cursor, more, keyId: current };
+    return { notes: remote, cursor, more, keyId: current, secretsRevision };
+  }
+
+  /** The account's Secrets settings (ADR-035), opened. */
+  async secrets(): Promise<RemoteSecrets> {
+    return this.#remoteSecrets(await this.#request("GET", "api/secrets"));
+  }
+
+  /**
+   * Stores the Secrets settings over the revision this device last had (0:
+   * none yet); a change made meanwhile is a SecretsConflictError.
+   */
+  async putSecrets(secrets: Secrets, baseRevision: number): Promise<RemoteSecrets> {
+    const content = await this.#encrypt(SECRETS_AAD, JSON.stringify(secrets));
+    try {
+      const body = await send(
+        this.#fetch,
+        new URL("api/secrets", this.#base).toString(),
+        "PUT",
+        { content, base_revision: baseRevision },
+        this.#token,
+      );
+      return await this.#remoteSecrets(body);
+    } catch (error) {
+      if (!(error instanceof WireConflict)) throw error;
+      throw new SecretsConflictError(error.message, await this.#remoteSecrets(error.current));
+    }
+  }
+
+  async #remoteSecrets(value: unknown): Promise<RemoteSecrets> {
+    const { content, revision, pin_reset_at: pinResetAt } = asRecord(value);
+    if (
+      typeof revision !== "number" ||
+      (content !== null && typeof content !== "string") ||
+      (pinResetAt !== null && typeof pinResetAt !== "string")
+    ) {
+      throw invalid("secrets settings");
+    }
+    let secrets: Secrets | null = null;
+    if (content !== null) {
+      const { key, keyId } = this.#requireCipher();
+      try {
+        secrets = parseSecrets(JSON.parse(await decryptNote(key, keyId, SECRETS_AAD, content)));
+      } catch (error) {
+        // Settings that cannot be read are none: a device's own replace them.
+        console.error("The synced secrets settings cannot be read:", error);
+      }
+    }
+    return { secrets, revision, pinResetAt };
   }
 
   /**
@@ -344,6 +411,9 @@ export class ApiClient {
     }
   }
 }
+
+/** What the Secrets settings are sealed for: never a note id, nor a folder's. */
+const SECRETS_AAD = "/secrets";
 
 /** What a note's folder name is sealed for: never a note id (they hold no "/"). */
 function folderAad(noteId: string): string {

@@ -20,6 +20,7 @@ import (
 	"konspecter/server/internal/devices"
 	"konspecter/server/internal/keys"
 	"konspecter/server/internal/notes"
+	"konspecter/server/internal/secrets"
 )
 
 // fakeRepository mirrors the PostgreSQL repository's rules in memory.
@@ -30,15 +31,19 @@ type fakeRepository struct {
 	order   []string              // keys by last change, oldest first
 	lastSeq int64
 	fail    error
-	keys    map[string]keys.Key // by user id
-	quotas  map[string]int64    // by user id: a quota of the user's own
+	keys    map[string]keys.Key         // by user id
+	quotas  map[string]int64            // by user id: a quota of the user's own
+	secrets map[string]secrets.Settings // by user id
 }
 
 // testKeyID is the key ada's and bob's notes are encrypted with.
 const testKeyID = "k1"
 
 func newFakeRepository() *fakeRepository {
-	f := &fakeRepository{notes: map[string]notes.Note{}, seq: map[string]int64{}, keys: map[string]keys.Key{}}
+	f := &fakeRepository{
+		notes: map[string]notes.Note{}, seq: map[string]int64{}, keys: map[string]keys.Key{},
+		secrets: map[string]secrets.Settings{},
+	}
 	for _, user := range []string{"user-ada", "user-bob"} {
 		f.keys[user] = keys.Key{ID: testKeyID, KDF: keys.KDF, Iterations: 600_000, UpdatedAt: time.Now()}
 	}
@@ -117,12 +122,54 @@ func (f *fakeRepository) DeleteKey(_ context.Context, userID string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delete(f.keys, userID)
+	delete(f.secrets, userID)
 	for key := range f.notes {
 		if strings.HasPrefix(key, userID+"/") {
 			delete(f.notes, key)
 		}
 	}
 	return nil
+}
+
+func (f *fakeRepository) SecretSettings(_ context.Context, userID string) (secrets.Settings, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.secrets[userID], f.fail
+}
+
+func (f *fakeRepository) SecretsRevision(_ context.Context, userID string) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.secrets[userID].Revision, f.fail
+}
+
+func (f *fakeRepository) PutSecretSettings(_ context.Context, userID, content, keyID string, base int64) (secrets.Settings, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.checkKey(userID, keyID); err != nil {
+		return secrets.Settings{}, err
+	}
+	current := f.secrets[userID]
+	if current.Revision != base {
+		return secrets.Settings{}, &secrets.ConflictError{Current: current}
+	}
+	stored := secrets.Settings{Content: content, Revision: base + 1, UpdatedAt: time.Now()}
+	f.secrets[userID] = stored
+	return stored, nil
+}
+
+func (f *fakeRepository) ResetSecretPIN(_ context.Context, userID string) (secrets.Settings, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	current, ok := f.secrets[userID]
+	if !ok {
+		return secrets.Settings{}, nil
+	}
+	now := time.Now()
+	current.Revision++
+	current.PINResetAt, current.UpdatedAt = &now, now
+	f.secrets[userID] = current
+	return current, nil
 }
 
 // touch records a change to key (caller holds mu).

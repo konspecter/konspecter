@@ -1,5 +1,6 @@
 import { createKey, keyToJson } from "@konspecter/crypto";
 import { createNote, updateNote } from "../../domain/note/note";
+import { touchSecrets } from "../../domain/secret/secrets";
 import { openNoteStore } from "../storage/note-store";
 import { SyncEngine } from "./sync-engine";
 import { mustGet } from "../storage/test-utils";
@@ -41,7 +42,16 @@ describe.skipIf(!url || !token)("sync against a real server", () => {
 
   async function device(name: string) {
     const store = await openNoteStore(`e2e-${run}-${name}`);
-    const engine = new SyncEngine(store, { scheduler: noop, isOnline: () => true });
+    const engine = new SyncEngine(store, {
+      scheduler: noop,
+      isOnline: () => true,
+      secrets: {
+        read: async () => (await store.loadSettings()).secrets,
+        async write(secrets) {
+          await store.saveSettings({ ...(await store.loadSettings()), secrets });
+        },
+      },
+    });
     await engine.connect(config);
     await engine.unlock(passphrase);
     return { store, engine };
@@ -116,6 +126,29 @@ describe.skipIf(!url || !token)("sync against a real server", () => {
       },
       { timeout: 5000 },
     );
+    a.engine.stop();
+    b.engine.stop();
+  });
+
+  it("carries the Secrets settings to the other device, sealed", async () => {
+    const a = await device("secrets-a");
+    const b = await device("secrets-b");
+    const tag = `e2e-${run}`;
+    const settings = await a.store.loadSettings();
+    const secrets = touchSecrets(
+      { tags: [tag], hidden: true, pin: { salt: "0a", hash: "ff" }, updated: null },
+      new Date(),
+    );
+    await a.store.saveSettings({ ...settings, secrets });
+
+    await a.engine.syncNow();
+    await b.engine.syncNow();
+
+    expect((await b.store.loadSettings()).secrets).toEqual(secrets);
+    const stored = await fetch(`${config.serverUrl}/api/secrets`, {
+      headers: { Authorization: `Bearer ${config.token}` },
+    });
+    expect(await stored.text()).not.toContain(tag);
     a.engine.stop();
     b.engine.stop();
   });

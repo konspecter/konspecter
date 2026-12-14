@@ -229,8 +229,15 @@ try {
   // Disconnected on the site to be wiped, the device erases the notes it
   // holds (on the desktop, the files sync covers) and what the app keeps.
   // A wipe that fails is reported and tried again at the next start.
+  // The Secrets settings sync with the account's: one PIN on every device (ADR-035).
   const sync: SyncEngine = new SyncEngine(folderSync ?? store, {
     ...(isDesktop() ? { credentials: keychainCredentials } : {}),
+    secrets: {
+      read: async () => (await store.loadSettings()).secrets,
+      async write(secrets) {
+        await store.saveSettings({ ...(await store.loadSettings()), secrets });
+      },
+    },
     async onWiped(receipt) {
       await wipe({
         deleteFiles: folderSync ? () => folderSync.wipeFiles() : undefined,

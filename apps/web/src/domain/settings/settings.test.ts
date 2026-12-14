@@ -16,7 +16,12 @@ describe("parseSettings", () => {
       newNoteFolder: "ask",
       updateCheck: "off",
       ignore: "drafts/\n",
-      secrets: { tags: ["secret"], hidden: true, pin: { salt: "ab", hash: "cd" } },
+      secrets: {
+        tags: ["secret"],
+        hidden: true,
+        pin: { salt: "ab", hash: "cd" },
+        updated: "2026-12-14T10:00:00.000Z",
+      },
     };
     expect(parseSettings(settings)).toEqual(settings);
   });
@@ -42,7 +47,7 @@ describe("parseSettings", () => {
   });
 
   it("has no secrets by default", () => {
-    expect(DEFAULT_SETTINGS.secrets).toEqual({ tags: [], hidden: false, pin: null });
+    expect(DEFAULT_SETTINGS.secrets).toEqual({ tags: [], hidden: false, pin: null, updated: null });
     expect(parseSettings({ secrets: "all" }).secrets).toEqual(DEFAULT_SETTINGS.secrets);
   });
 

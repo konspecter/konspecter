@@ -15,11 +15,21 @@ export type SecretView = {
   readonly tags: ReadonlySet<string>;
   /** Whether the secret tags and notes are left out of the tree, Recent and the list. */
   readonly hidden: boolean;
+  /**
+   * The site's page where a forgotten PIN is reset on every device (ADR-035);
+   * null while the device does not sync.
+   */
+  readonly resetPage: string | null;
 };
 
-export function secretView(secrets: Secrets): SecretView {
+export function secretView(secrets: Secrets, resetPage: string | null = null): SecretView {
   const tags = activeSecretTags(secrets);
-  return { secrets, tags, hidden: secrets.hidden && tags.size > 0 };
+  return { secrets, tags, hidden: secrets.hidden && tags.size > 0, resetPage };
+}
+
+/** Where a forgotten PIN is reset: the account's settings on the site the device syncs with. */
+export function pinResetPage(serverUrl: string | null): string | null {
+  return serverUrl === null ? null : `${serverUrl.replace(/\/+$/, "")}/settings#secrets`;
 }
 
 /** From the app to every screen; none outside it (tests of one part). */

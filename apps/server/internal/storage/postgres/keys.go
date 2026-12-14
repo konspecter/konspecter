@@ -99,14 +99,15 @@ func (db *DB) PutKey(ctx context.Context, userID string, key keys.Key, base *tim
 }
 
 // DeleteKey resets encryption: it deletes the user's key and every note
-// (encrypted with it, unreadable without it) with their change log.
+// (encrypted with it, unreadable without it) with their change log, and the
+// Secrets settings, encrypted with it too.
 // Deleting when there is no key is not an error.
 func (db *DB) DeleteKey(ctx context.Context, userID string) error {
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if err := lockUser(ctx, tx, userID); err != nil {
 			return err
 		}
-		for _, table := range []string{"encryption_keys", "notes", "sync_changes"} {
+		for _, table := range []string{"encryption_keys", "notes", "sync_changes", "secret_settings"} {
 			if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE user_id = $1`, userID); err != nil {
 				return fmt.Errorf("reset encryption: %w", err)
 			}

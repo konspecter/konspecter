@@ -1,6 +1,8 @@
 import { useId, useMemo, useState, type CSSProperties, type Ref } from "react";
 import { PIN_LENGTH, pinMatches, type PinHash } from "../../domain/secret/secrets";
+import { openInBrowser } from "../../infrastructure/desktop/desktop";
 import { t } from "../i18n/i18n";
+import { useSecrets } from "./secrets";
 
 const XML_ESCAPES: Record<string, string> = {
   "&": "&amp;",
@@ -129,6 +131,28 @@ export function usePinCheck(pin: PinHash, onUnlock: () => void) {
   };
 }
 
+/**
+ * What to do about a forgotten PIN. A device that syncs takes the PIN from
+ * the account, so it is reset on the site, for every device (ADR-035); one
+ * that does not clears it with a factory reset.
+ */
+export function ForgotPin({ className }: { className: string }) {
+  const { resetPage } = useSecrets();
+  if (resetPage === null) return <p className={className}>{t("secret.forgotHere")}</p>;
+  return (
+    <p className={className}>
+      {t("secret.forgotSynced")}{" "}
+      <button
+        type="button"
+        className="link-button secret-reset-link"
+        onClick={() => void openInBrowser(resetPage).catch(() => undefined)}
+      >
+        {t("secret.resetOnSite")}
+      </button>
+    </p>
+  );
+}
+
 type SecretLockProps = {
   /** The note's title, which stays visible. */
   title: string;
@@ -181,6 +205,7 @@ export function SecretLock({ title, pin, onUnlock }: SecretLockProps) {
           >
             {t("secret.show")}
           </button>
+          <ForgotPin className="secret-popup-forgot" />
         </form>
       </div>
     </article>
