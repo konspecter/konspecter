@@ -362,7 +362,9 @@ Open the web application and install it from your browser.
 
 **Web app:** https://app.konspecter.com
 
-After the first visit, the application continues to work offline.
+After the first visit, the application continues to work offline. When a new version is
+out, a quiet line under the top bar says so: **What's new?** opens the list of changes, in the
+app's language, with **Update** to switch to it and **Cancel** to stay a while longer.
 
 ### Desktop
 
@@ -374,7 +376,8 @@ Download the latest release for your platform:
 
 Once a day the app looks for a newer release (Settings → App → New versions). When there is
 one, a quiet line under the top bar says so; its **Download** link fetches the installer for
-your computer (the macOS one for your Mac's processor), not the release page.
+your computer (the macOS one for your Mac's processor), not the release page. **What's new?**
+opens what the release changes, in the app's language, with **Download** and **Cancel**.
 
 The macOS app is not notarized by Apple yet, so macOS asks before opening it the first time:
 

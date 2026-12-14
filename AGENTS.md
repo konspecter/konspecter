@@ -92,6 +92,7 @@ All planned phases are done. New work needs a new plan in `.claude/plans/`.
 | Sync PIN   | Secrets settings sync sealed; a forgotten PIN is reset on the site (035)    | Done   |
 | Delete ask | Deleting a selection of 4+ words asks first; the number is set at build     | Done   |
 | Undo bar   | Phones: Undo, then Redo, above Edit in the editor's bar; both editors       | Done   |
+| What's new | The update line's "What's new?": the changelog in en/ru, Update or Cancel   | Done   |
 
 Where the packages are described: UI architecture: `docs/architecture/ui.md`; languages:
 `docs/architecture/i18n.md`; server and API: `docs/architecture/server.md`; sync:
@@ -137,6 +138,17 @@ Never implement anything explicitly out of scope (AI, backlinks, wiki links, col
 plugins, templates, GraphQL, gRPC, Protobuf, microservices, …) without a
 separate decision.
 
+## Changelog
+
+`CHANGELOG.md` is written in English with every change users can notice. Its translations
+(`CHANGELOG.ru.md`, one per language the app speaks) are **written by a developer, by hand**:
+an agent never translates the changelog by itself, at a release or on any other change, and
+never copies English entries into a translation. It may remind the developer which entries
+are not translated yet (`pnpm release` and `scripts/release-notes.mjs` print such a
+reminder). A translation keeps the headings of `CHANGELOG.md` in its order and may lag
+behind; the release does not wait for it, and the app's **What's new?** shows English for a
+release a language has no section for.
+
 ## Repository layout
 
 ```text
@@ -147,7 +159,7 @@ apps/web/                 React + Vite web app (the shared UI for all clients)
   src/infrastructure/     IndexedDB storage (storage/), search index (search/), API client
                           (http/, the one place notes are encrypted), sync engine and device sign-in
                           (sync/), desktop bridge (desktop/), File Mode (folder/),
-                          mobile detection (mobile/),
+                          mobile detection (mobile/), what is new in a version (updates/),
                           browser files, ZIP, downloads (files/)
   src/presentation/       UI: app/ (routes, styles), components/, editors/, hooks/, i18n/ (en, ru),
                           markdown/, pages/
@@ -181,6 +193,7 @@ docs/testing.md           test strategy and map
 docs/performance.md       measurements and optimizations
 docs/security.md          threat model and measures
 tests/e2e/                Playwright end-to-end tests
+CHANGELOG.md              what changed, for users; CHANGELOG.ru.md is its translation (same headings)
 .claude/skills/           commit, konspecter-go (shared with konspecter-billing), release
 logo/                     master logo artwork (SVG: black, white, colour, app tile, light and dark tiles;
                           both tiles as 1024 px PNGs for the GitHub avatar)

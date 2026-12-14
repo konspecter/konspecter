@@ -1,3 +1,5 @@
+import type { ReleaseNotes } from "../../infrastructure/updates/release-notes";
+
 /**
  * A new version of the app: a service worker waiting to take over (reload), or
  * on the desktop a newer release to download.
@@ -20,4 +22,6 @@ export type UpdateSource = {
   subscribe: (listener: (update: Update) => void) => () => void;
   /** Reloads into the waiting version, or opens the release's download page. */
   apply: () => void;
+  /** What is new in the waiting version; rejects when that cannot be known (offline). */
+  whatsNew: () => Promise<ReleaseNotes>;
 };

@@ -2,6 +2,7 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import { notesByLanguage } from "../../scripts/release-notes.mjs";
 import packageJson from "./package.json" with { type: "json" };
 
 /**
@@ -65,6 +66,27 @@ function splash(): Plugin[] {
   ];
 }
 
+/**
+ * `release-notes.json`: what is new in this version, in every language
+ * (CHANGELOG.md and its translations). A web app with a new version waiting
+ * reads it from the server for its "What's new?" (infrastructure/updates). It
+ * is not precached, so the waiting version's file is the one served.
+ */
+function releaseNotes(): Plugin {
+  return {
+    name: "konspecter-release-notes",
+    apply: "build",
+    generateBundle() {
+      const notes = notesByLanguage(new URL("../../", import.meta.url), packageJson.version);
+      this.emitFile({
+        type: "asset",
+        fileName: "release-notes.json",
+        source: JSON.stringify({ version: packageJson.version, notes }),
+      });
+    },
+  };
+}
+
 export default defineConfig({
   define: {
     // The version the app reports to the sync server (its device list).
@@ -74,6 +96,7 @@ export default defineConfig({
     react(),
     csp(),
     splash(),
+    releaseNotes(),
     VitePWA({
       // Updates wait for the user: an automatic reload could interrupt an edit.
       registerType: "prompt",

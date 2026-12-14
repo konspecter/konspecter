@@ -9,8 +9,9 @@
    `pnpm versions:check` verifies it (CI runs it on every push, and the release against its
    tag). The Android `versionCode` is `major * 10000 + minor * 100 + patch`, so minor and
    patch stay below 100; a pre-release (`0.2.0-rc.1`) shares its release's code.
-2. Turn `## Unreleased` in `CHANGELOG.md` into the version's heading, commit, then tag and
-   push: `git tag -a v0.2.0 -m "Konspecter 0.2.0" && git push --atomic origin main v0.2.0`.
+2. Turn `## Unreleased` in `CHANGELOG.md` (and in `CHANGELOG.ru.md`, if it has one) into the
+   version's heading, commit, then tag and push:
+   `git tag -a v0.2.0 -m "Konspecter 0.2.0" && git push --atomic origin main v0.2.0`.
    A pre-release tag (`v0.2.0-rc.1`) builds the same, but does not move the images' `X.Y` and
    `latest`. `pnpm release` does steps 1 and 2 (`pnpm release minor` or `pnpm release 0.3.0`
    to choose the version, `--dry-run` to only show it and the notes), and so does the `release`
@@ -21,10 +22,21 @@
    commit that did not edit `CHANGELOG.md` gets one under `## Unreleased`. `pnpm release`
    drafts them from the commit's subject and body and, at its question, `e` opens
    `CHANGELOG.md` in git's editor to rewrite them for users; the skill writes them itself.
+   Neither translates: both remind you of the entries `CHANGELOG.ru.md` lacks.
 3. `.github/workflows/release.yml` builds everything into a **draft** GitHub Release. Its
    notes are the version's section of `CHANGELOG.md` (`scripts/release-notes.mjs`; a
-   pre-release without a section of its own takes the Unreleased ones). With no section, the
-   release stops at its first job.
+   pre-release without a section of its own takes the Unreleased ones), then the same section
+   of every translation, folded under its language after a `<!-- konspecter-notes: ru -->`
+   line. With no section in `CHANGELOG.md`, the release stops at its first job; a translation
+   without one only brings a reminder.
+
+   Every language the app speaks has a changelog: `CHANGELOG.md` in English, the original,
+   and `CHANGELOG.ru.md` in Russian. **A developer writes the translation by hand**, no tool or
+   agent does it at a release; it may lag behind, with the headings of `CHANGELOG.md` in its
+   order (`scripts/release-notes.test.mjs` checks them). The app's **What's new?** shows the
+   notes in its language, English for a release that language has no section for: the desktop
+   app reads them from the GitHub Release's text, the web app from `release-notes.json`, which
+   its build writes from the changelogs.
 
    | Artifact                                                                           | Built by                               |
    | ---------------------------------------------------------------------------------- | -------------------------------------- |

@@ -2,16 +2,17 @@
 //   pnpm release [patch|minor|major|X.Y.Z] [--dry-run]
 // Checks the ground, works out the version from the commits since the last
 // tag, drafts CHANGELOG.md entries for the commits that wrote none, asks (and
-// opens the changelog in the editor if wanted), writes the version everywhere,
-// dates CHANGELOG.md, commits, tags vX.Y.Z and pushes the branch and the tag
-// together (docs/release.md).
+// opens the changelog in the editor if wanted), reminds of the translations
+// (CHANGELOG.ru.md) that lag behind, which a developer writes by hand, writes
+// the version everywhere, dates the changelogs, commits, tags vX.Y.Z and
+// pushes the branch and the tag together (docs/release.md).
 // --dry-run stops after showing the version and the release notes.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { header, nextVersion } from "./next-version.mjs";
-import { releaseNotes } from "./release-notes.mjs";
+import { CHANGELOGS, releaseBody, releaseNotes, translationReminders } from "./release-notes.mjs";
 
 const unreleased = /^## Unreleased(?:\s*—\s*(.*))?$/;
 
@@ -201,6 +202,9 @@ async function main() {
   if (datedChangelog(drafted, release.next, today()) === undefined) {
     fail("CHANGELOG.md has no Unreleased section and no commit asks for one: nothing to release.");
   }
+  // The translations (CHANGELOG.ru.md) are written by hand, never drafted
+  // here: their Unreleased sections are dated as they stand.
+  const translations = CHANGELOGS.slice(1).map(({ file }) => file);
 
   summary(release, remote);
   if (entries.length > 0) {
@@ -209,10 +213,18 @@ async function main() {
         "drafted from the commits that wrote none: say e to rewrite them for users.",
     );
   }
-  // The notes the pipelines will publish, from the changelog as it stands.
+  // The notes the pipelines will publish, from the changelogs as they stand,
+  // and a reminder for each translation that lags behind.
   const notes = (changelog) => {
-    const dated = datedChangelog(changelog, release.next, today()) ?? "";
-    console.log(`\nRelease notes:\n\n${releaseNotes(dated, release.tag) ?? ""}`);
+    const byLanguage = {};
+    for (const { language, file } of CHANGELOGS) {
+      const text = language === "en" ? changelog : readFileSync(file, "utf8");
+      const dated = datedChangelog(text, release.next, today()) ?? text;
+      const section = releaseNotes(dated, release.tag);
+      if (section !== undefined) byLanguage[language] = section;
+    }
+    console.log(`\nRelease notes:\n\n${releaseBody(byLanguage)}`);
+    for (const reminder of translationReminders(byLanguage)) console.log(`\nReminder: ${reminder}`);
   };
   if (dryRun) {
     notes(drafted);
@@ -244,9 +256,13 @@ async function main() {
   }
   run("node", "scripts/set-version.mjs", release.next);
   writeFileSync("CHANGELOG.md", changelog);
+  for (const file of translations) {
+    const dated = datedChangelog(readFileSync(file, "utf8"), release.next, today());
+    if (dated !== undefined) writeFileSync(file, dated);
+  }
   try {
     run("node", "scripts/check-versions.mjs");
-    run("pnpm", "exec", "prettier", "--check", "CHANGELOG.md");
+    run("pnpm", "exec", "prettier", "--check", "CHANGELOG.md", ...translations);
     run("node", "scripts/release-notes.mjs", release.tag);
   } catch {
     fail("A check failed after the version was written: see git diff, fix or git checkout .");
@@ -270,7 +286,7 @@ async function main() {
       `tag ${release.tag}.\n` +
       "The release workflow builds a draft GitHub Release and publishes it once every build has\n" +
       "passed, then runs the deploy hook if the repository sets one; on GitLab, run the manual\n" +
-      "publish job. Its notes are the new section of CHANGELOG.md.",
+      "publish job. Its notes are the new section of CHANGELOG.md and its translations.",
   );
 }
 

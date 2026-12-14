@@ -57,6 +57,12 @@ title saying what users get, then what changed for them, not how (`- **Title:** 
 entry may cover several commits; a commit users cannot notice (a test-only fix) needs none. `pnpm release` drafts
 them from the subjects and bodies instead.
 
+Write entries in `CHANGELOG.md` only. Its translation, `CHANGELOG.ru.md`, is **written by a developer, by hand**:
+never translate entries into it and never copy English ones there, at a release or otherwise. Instead, remind the
+user which Unreleased entries of `CHANGELOG.md` have no translation yet (`node scripts/release-notes.mjs` prints the
+counts); the release does not wait for them. The release notes carry the translation that exists, and the app's
+**What's new?** shows English for a release a language has no section for.
+
 ## 3. Confirm with the user
 
 Pushing a tag starts the release builds and is public, so ask once with `AskUserQuestion` before changing anything:
@@ -76,16 +82,16 @@ It writes `package.json`, `apps/*/package.json`, `tauri.conf.json`, `Cargo.toml`
 `versionName` and `versionCode`, and `deploy/.env.example`. It refuses a minor or patch of 100 or more (the Android
 `versionCode`).
 
-In `CHANGELOG.md`, turn the Unreleased sections into one `## X.Y.Z — YYYY-MM-DD` (today's date, the same form as
-`## 0.1.0 — 2026-09-28`). With several Unreleased sections, the first one's entries come first and the names of the
-others (`— updates package 2`) become `###` headings over their entries. Change no entry's text. Do not add a new empty
-`## Unreleased`: the next change adds it.
+In `CHANGELOG.md`, and in `CHANGELOG.ru.md` if it has Unreleased sections, turn them into one
+`## X.Y.Z — YYYY-MM-DD` (today's date, the same form as `## 0.1.0 — 2026-09-28`). With several Unreleased sections, the first one's entries come first
+and the names of the others (`— updates package 2`) become `###` headings over their entries. Change no entry's text.
+Do not add a new empty `## Unreleased`: the next change adds it.
 
 ```bash
 pnpm versions:check
-pnpm exec prettier --check CHANGELOG.md
+pnpm exec prettier --check CHANGELOG.md CHANGELOG.ru.md
 node scripts/release-notes.mjs vX.Y.Z    # the release notes the pipelines will use
-git diff --stat               # only the versioned files and CHANGELOG.md
+git diff --stat               # only the versioned files and the changelogs
 ```
 
 ## 5. Commit, tag and push
@@ -107,4 +113,5 @@ leave the commit and the tag in place and tell the user; do not force anything o
 The version and level, the tag, the commit, and what comes next: the release workflow builds a **draft** GitHub
 Release and publishes it once every build has passed, then runs the deploy hook if the repository sets one (the
 GitLab pipeline waits on its manual **publish** job instead). Its notes
-are the new `## X.Y.Z — …` section of `CHANGELOG.md`, so that heading must keep exactly this form.
+are the new `## X.Y.Z — …` section of `CHANGELOG.md`, then of `CHANGELOG.ru.md` when it has one, so that heading must
+keep exactly this form. Repeat the reminder of untranslated entries, if any.

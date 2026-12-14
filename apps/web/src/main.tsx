@@ -24,6 +24,7 @@ import {
   type LibraryFolder,
 } from "./infrastructure/desktop/desktop";
 import { downloadUrl, watchReleases } from "./infrastructure/desktop/releases";
+import { fetchReleaseNotes, type ReleaseNotes } from "./infrastructure/updates/release-notes";
 import { FolderLibrary } from "./infrastructure/folder/folder-library";
 import { FolderStore } from "./infrastructure/folder/folder-store";
 import { FolderSync } from "./infrastructure/folder/folder-sync";
@@ -87,6 +88,7 @@ const announceUpdate = (update: Update) => {
   onUpdate?.(update);
 };
 let releasePage: string | null = null;
+let releaseNotes: ReleaseNotes | null = null;
 if (isDesktop()) {
   void appInfo()
     .then(({ version, os, arch }) => {
@@ -96,6 +98,7 @@ if (isDesktop()) {
         enabled: () => updateCheck === "daily",
         onNewer(release) {
           releasePage = downloadUrl(release, os, arch);
+          releaseNotes = { version: release.version, notes: release.notes };
           announceUpdate({ kind: "download", version: release.version });
         },
       });
@@ -130,6 +133,8 @@ const updates: UpdateSource = {
     if (releasePage) void openInBrowser(releasePage).catch(reportError);
     else void updateServiceWorker(true);
   },
+  // The desktop release's own text, or the waiting web version's file.
+  whatsNew: () => (releaseNotes ? Promise.resolve(releaseNotes) : fetchReleaseNotes()),
 };
 
 try {

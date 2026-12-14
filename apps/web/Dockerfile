@@ -11,6 +11,9 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/ packages/
 COPY apps/web/ apps/web/
+# What is new in this version (release-notes.json, from vite.config.ts).
+COPY CHANGELOG.md CHANGELOG.ru.md ./
+COPY scripts/release-notes.mjs scripts/release-notes.d.mts scripts/
 RUN pnpm install --frozen-lockfile --filter "@konspecter/web..."
 # A sync server to suggest when the host names none (apps/web/.env.example).
 ARG VITE_KONSPECTER_SERVER_URL=

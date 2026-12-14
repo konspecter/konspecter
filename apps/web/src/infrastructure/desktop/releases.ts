@@ -1,3 +1,5 @@
+import { splitReleaseBody } from "../updates/release-notes";
+
 /**
  * The desktop app has no service worker, so it asks GitHub for the latest
  * release instead. Drafts and pre-releases are never the latest.
@@ -6,13 +8,14 @@ export const LATEST_RELEASE_URL =
   "https://api.github.com/repos/konspecter/konspecter/releases/latest";
 
 /**
- * A published release: its version (no "v"), its page on GitHub and its files
- * (name → download address).
+ * A published release: its version (no "v"), its page on GitHub, its files
+ * (name → download address) and what is new in it, by language.
  */
 export type Release = {
   readonly version: string;
   readonly url: string;
   readonly files: ReadonlyMap<string, string>;
+  readonly notes: Readonly<Partial<Record<string, string>>>;
 };
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -27,6 +30,7 @@ export function parseRelease(value: unknown): Release {
     tag_name: tag,
     html_url: url,
     assets,
+    body,
   } = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
   if (typeof tag !== "string" || typeof url !== "string") {
     throw new Error("GitHub returned an invalid release");
@@ -46,7 +50,7 @@ export function parseRelease(value: unknown): Release {
       files.set(name, download);
     }
   }
-  return { version, url, files };
+  return { version, url, files, notes: typeof body === "string" ? splitReleaseBody(body) : {} };
 }
 
 /**

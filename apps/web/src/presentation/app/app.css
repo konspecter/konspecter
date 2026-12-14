@@ -2083,6 +2083,29 @@ kbd {
   margin-left: auto;
 }
 
+/* What's new in a version: room for the list, which scrolls in the dialog's body. */
+.whats-new-dialog {
+  width: min(32rem, 100%);
+}
+
+.markdown.release-notes {
+  padding-bottom: 0.25rem;
+  font-size: 14px;
+}
+
+.markdown.release-notes :is(ul, ol) {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.markdown.release-notes li + li {
+  margin-top: 0.5rem;
+}
+
+.markdown.release-notes h3 {
+  font-size: 15px;
+}
+
 /* --- A note -------------------------------------------------------------- */
 
 .note-cover {

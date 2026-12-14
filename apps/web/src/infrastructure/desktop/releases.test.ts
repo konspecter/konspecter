@@ -19,6 +19,7 @@ describe("parseRelease", () => {
       version: "0.9.0",
       url: page,
       files: new Map(),
+      notes: {},
     });
   });
 
@@ -34,6 +35,25 @@ describe("parseRelease", () => {
       ],
     });
     expect(release.files).toEqual(new Map([["Konspecter-macos-arm64.dmg", `${download}a.dmg`]]));
+  });
+
+  it("reads what is new, in every language", () => {
+    const body = [
+      "- **Pins**",
+      "",
+      "<!-- konspecter-notes: ru -->",
+      "",
+      "<details>",
+      "<summary>Русский</summary>",
+      "",
+      "- **Закрепление**",
+      "",
+      "</details>",
+    ].join("\r\n");
+    expect(parseRelease({ tag_name: "v0.9.0", html_url: page, body }).notes).toEqual({
+      en: "- **Pins**",
+      ru: "- **Закрепление**",
+    });
   });
 
   it("refuses anything else", () => {
@@ -81,7 +101,7 @@ describe("downloadUrl", () => {
       download + name,
     ]),
   );
-  const release: Release = { version: "0.9.0", url: page, files };
+  const release: Release = { version: "0.9.0", url: page, files, notes: {} };
 
   it("gives this computer's installer", () => {
     expect(downloadUrl(release, "macos", "aarch64")).toBe(`${download}Konspecter-macos-arm64.dmg`);
@@ -101,7 +121,12 @@ describe("latestRelease", () => {
     const fetchFn = vi.fn(() =>
       Promise.resolve(Response.json({ tag_name: "v0.9.0", html_url: page })),
     );
-    expect(await latestRelease(fetchFn)).toEqual({ version: "0.9.0", url: page, files: new Map() });
+    expect(await latestRelease(fetchFn)).toEqual({
+      version: "0.9.0",
+      url: page,
+      files: new Map(),
+      notes: {},
+    });
     expect(fetchFn).toHaveBeenCalledWith(LATEST_RELEASE_URL, expect.anything());
   });
 
@@ -119,7 +144,12 @@ describe("watchReleases", () => {
     vi.useRealTimers();
   });
 
-  const release = (version: string): Release => ({ version, url: page, files: new Map() });
+  const release = (version: string): Release => ({
+    version,
+    url: page,
+    files: new Map(),
+    notes: {},
+  });
 
   it("checks after the start, then every so often, telling each newer version once", async () => {
     const answers = ["0.8.0", "offline", "0.9.0", "0.9.0", "0.10.0"];

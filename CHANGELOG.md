@@ -18,6 +18,9 @@
   search to the whole library, the words typed going along.
 - **Close Settings on a phone:** tap the settings button again, or the **×** beside the title, to
   go back to where you were.
+- **What's new?** in the line that says a new version is out: it opens the list of changes, in
+  the app's language, with **Update** (**Download** on a computer) and **Cancel**. The changelog
+  is now in Russian too.
 
 ## 0.22.0 — 2026-12-11
 

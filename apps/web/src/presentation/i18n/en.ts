@@ -11,6 +11,13 @@ export const en = {
   "app.reload": "Reload",
   "app.releaseAvailable": "Konspecter {version} is available.",
   "app.download": "Download",
+  "app.update": "Update",
+  "app.whatsNew": "What's new?",
+  "app.whatsNew.title": "What's new in Konspecter",
+  "app.whatsNew.version": "What's new in Konspecter {version}",
+  "app.whatsNew.loading": "Loading the list of changes…",
+  "app.whatsNew.unavailable":
+    "The list of changes could not be loaded. You can update all the same.",
   "app.tryAgain": "Try again",
   "app.close": "Close",
   "app.cancel": "Cancel",
