@@ -70,6 +70,7 @@ export const en = {
   "topbar.findPrevious": "Previous match",
   "topbar.findNext": "Next match",
   "topbar.closeSearch": "Close search",
+  "topbar.typeTag": "Type a tag",
   "topbar.back": "Back",
   "topbar.forward": "Forward",
   "topbar.actions": "Main actions",

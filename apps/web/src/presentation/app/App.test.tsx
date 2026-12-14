@@ -1555,6 +1555,69 @@ describe("tag suggestions", () => {
     ).toHaveTextContent("#jakarta");
   });
 
+  it("types a # from the search box's button, offering the tags in most notes", async () => {
+    renderApp(await storeWithTags());
+    await noteList();
+    const hash = within(topBar()).getByRole("button", { name: "Type a tag" });
+
+    await userEvent.click(hash);
+    expect(searchBox()).toHaveFocus();
+    expect(searchBox()).toHaveValue("#");
+    expect(options()).toEqual([
+      ["#JavaScript2", "true"],
+      ["#jakarta1", "false"],
+      ["#java1", "false"],
+    ]);
+
+    await userEvent.keyboard("{Escape}{Backspace}lists");
+    await userEvent.click(hash);
+    expect(searchBox()).toHaveValue("lists #");
+    expect(searchBox()).toHaveFocus();
+    await userEvent.keyboard("jak{Enter}");
+    expect(
+      within(screen.getByRole("list", { name: "Tag filters" })).getByRole("listitem"),
+    ).toHaveTextContent("#jakarta");
+    expect(searchBox()).toHaveValue("lists ");
+  });
+
+  it("moves a note's search to the library when a tag is begun there, by # or the button", async () => {
+    renderApp(await storeWithTags(), "/conspects/draft");
+    await textEditor();
+
+    await userEvent.click(within(topBar()).getByRole("button", { name: "Type a tag" }));
+    expect(await screen.findByRole("list", { name: "Conspects" })).toBeInTheDocument();
+    expect(searchBox()).toHaveFocus();
+    expect(searchBox()).toHaveValue("#");
+    expect(options().map(([name]) => name)).toEqual(["#JavaScript2", "#jakarta1", "#java1"]);
+    await userEvent.keyboard("jak{Enter}");
+    await waitFor(async () => {
+      expect(await listTitles()).toEqual(["Scripts"]);
+    });
+
+    // Back to the note: a tag typed in its search does the same, the words going along.
+    await userEvent.clear(searchBox());
+    await userEvent.keyboard("{Backspace}");
+    await textEditor();
+    await userEvent.click(findBox());
+    await userEvent.keyboard("yet #");
+    expect(findBox()).toHaveValue("yet #");
+    await userEvent.keyboard("j");
+    expect(await screen.findByRole("searchbox", { name: "Search conspects" })).toHaveValue(
+      "yet #j",
+    );
+    expect(searchBox()).toHaveFocus();
+    expect(options().map(([name]) => name)).toEqual(["#JavaScript2", "#jakarta1", "#java1"]);
+  });
+
+  it("keeps a # that begins no tag in the note's search", async () => {
+    renderApp(await storeWithTags(), "/conspects/draft");
+    await textEditor();
+    await userEvent.click(findBox());
+    await userEvent.keyboard("C# # No");
+    expect(findBox()).toHaveValue("C# # No");
+    expect(suggestions()).not.toBeInTheDocument();
+  });
+
   it("offers them in the text editor, and Enter writes the one chosen", async () => {
     const store = await storeWithTags();
     renderApp(store, "/conspects/draft");
@@ -4207,6 +4270,19 @@ describe("small screens", () => {
 
     await userEvent.click(within(islandSearch()).getByRole("button", { name: "Close search" }));
     expect(editor.querySelector(".find-match")).toBeNull();
+  });
+
+  it("moves the island's note search to the library from its # button", async () => {
+    renderApp(await storeWithNotes(), "/conspects/maps");
+    await textEditor();
+
+    await userEvent.click(islandButton("Search in this conspect"));
+    await userEvent.click(within(islandSearch()).getByRole("button", { name: "Type a tag" }));
+
+    expect(await screen.findByRole("list", { name: "Conspects" })).toBeInTheDocument();
+    expect(searchBox()).toHaveFocus();
+    expect(searchBox()).toHaveValue("#");
+    expect(within(islandSearch()).getByRole("listbox")).toBeInTheDocument();
   });
 
   it("keeps the note's details behind a button in the sidebar", async () => {

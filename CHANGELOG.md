@@ -12,6 +12,10 @@
 - **Disable Secrets:** in Settings → Secrets, opened with the PIN, one button removes it. No
   conspect is secret until a PIN is set again, and the secret tags are kept for then. With sync, every
   device drops the PIN too.
+- **A # button in the search box:** at its start, it types `#` and lists the tags in most
+  conspects, no letter needed, handy on a phone. A bare `#` typed in the search box lists them
+  too. Searching in an open conspect, a tag you start (`#` and a letter, or the button) moves the
+  search to the whole library, the words typed going along.
 - **Close Settings on a phone:** tap the settings button again, or the **×** beside the title, to
   go back to where you were.
 

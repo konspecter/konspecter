@@ -72,6 +72,7 @@ export const ru: Dictionary = {
   "topbar.findPrevious": "Предыдущее совпадение",
   "topbar.findNext": "Следующее совпадение",
   "topbar.closeSearch": "Закрыть поиск",
+  "topbar.typeTag": "Ввести тег",
   "topbar.back": "Назад",
   "topbar.forward": "Вперёд",
   "topbar.actions": "Основные действия",

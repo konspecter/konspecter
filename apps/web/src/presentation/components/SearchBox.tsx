@@ -1,10 +1,10 @@
-import { useId, useImperativeHandle, useState, type Ref } from "react";
+import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { useLocation, useMatch, useNavigate, useSearchParams } from "react-router";
 import { joinQuery, queryParts, takeTags, type QueryParts } from "../../domain/search/query";
 import { typedTag } from "../../domain/tag/tag-suggestions";
 import type { Tag } from "../../domain/tag/tags";
 import { formatKeys, SHORTCUTS } from "../app/shortcuts";
-import { ChevronIcon, CloseIcon, SearchIcon } from "@konspecter/ui/icons";
+import { ChevronIcon, CloseIcon, HashIcon, SearchIcon } from "@konspecter/ui/icons";
 import { t } from "../i18n/i18n";
 import { useTagCompletion, type TagTyping } from "../hooks/use-tag-completion";
 import { TagSuggestionList } from "./TagSuggestions";
@@ -62,11 +62,13 @@ type SearchBoxProps = {
  * the field, before the text: a tag becomes one when a space follows it, a
  * tag chosen elsewhere (the sidebar) arrives as one, × or Backspace at the
  * start removes one. ↓ or Tab moves into the results (↑ and ↓ move on there,
- * see `NotesPage`) and Enter opens the first one.
+ * see `NotesPage`) and Enter opens the first one. A tag being typed offers the
+ * library's tags from its "#" on; the # button at the start types one.
  *
  * With `find`, it searches the open note instead: no chips, no list; the
  * count and ↑/↓ at its end; the ↓ and ↑ keys (or Enter and Shift+Enter)
- * move between the matches.
+ * move between the matches. A tag begun there (a "#" and a letter typed, or
+ * the # button) moves the search to the library, the words typed going with it.
  *
  * With `onClose` it ends in a close button, as the mobile island shows it.
  * With `history` it starts with back and forward buttons (the top bar on
@@ -124,12 +126,12 @@ export function SearchBox({
     return [...tags, ...added.filter((tag) => !known.has(tag.name))];
   }
 
-  // The library's tags, offered as one is typed (not when searching the note):
-  // the text typed and the caret after it, while that is what the field shows.
+  // The library's tags, offered as one is typed, from its bare "#" on: the
+  // text typed and the caret after it, while that is what the field shows.
   const [typed, setTyped] = useState<{ value: string; caret: number } | null>(null);
   let tagTyping: TagTyping | null = null;
   if (!find && typed?.value === text) {
-    const found = typedTag(text.slice(0, typed.caret), text.slice(typed.caret));
+    const found = typedTag(text.slice(0, typed.caret), text.slice(typed.caret), { bare: true });
     if (found) tagTyping = { from: found.start, to: typed.caret, prefix: found.prefix };
   }
   // A tag taken becomes a chip, like one typed in full.
@@ -139,6 +141,43 @@ export function SearchBox({
     setTyped(null);
     change(withTags(parts.tags), parts.text);
   });
+
+  // The caret to put back once the field shows the text a tag was begun in.
+  const caretAfter = useRef<{ value: string; caret: number } | null>(null);
+  useLayoutEffect(() => {
+    const input = document.getElementById(id);
+    const after = caretAfter.current;
+    if (!after || !(input instanceof HTMLInputElement) || input.value !== after.value) return;
+    input.setSelectionRange(after.caret, after.caret);
+    caretAfter.current = null;
+  });
+
+  // A tag begun at `caret` in `value`: searched for in the library, with its
+  // tags offered. From the note's search the words typed go along.
+  function beginTag(value: string, caret: number) {
+    const parts = takeTags(value);
+    // Tags typed in full become chips: the caret keeps its place from the end.
+    const rest = value.slice(caret);
+    const at = parts.text.endsWith(rest) ? parts.text.length - rest.length : parts.text.length;
+    caretAfter.current = { value: parts.text, caret: at };
+    setTyped({ value: parts.text, caret: at });
+    change(withTags(parts.tags), parts.text);
+  }
+
+  // The # button: a "#" at the caret (at the end when the field had no focus),
+  // as if typed, set apart from the words around it.
+  function typeHash(input: HTMLInputElement) {
+    const field = find ? find.query : text;
+    const focused = document.activeElement === input;
+    const start = focused ? (input.selectionStart ?? field.length) : field.length;
+    const end = focused ? (input.selectionEnd ?? start) : field.length;
+    const before = field.slice(0, start);
+    const after = field.slice(end);
+    const hash = before === "" || /\s$/u.test(before) ? "#" : " #";
+    const rest = after === "" || /^\s/u.test(after) ? after : ` ${after}`;
+    if (!focused) input.focus();
+    beginTag(before + hash + rest, before.length + hash.length);
+  }
 
   // Ends the search: the query emptied, then the box closed.
   const close = () => {
@@ -159,6 +198,22 @@ export function SearchBox({
     >
       {history && <HistoryControls history={history} />}
       <SearchIcon />
+      <button
+        type="button"
+        className="search-step search-hash"
+        aria-label={t("topbar.typeTag")}
+        title={t("topbar.typeTag")}
+        // A focused field keeps the focus and its caret.
+        onMouseDown={(event) => {
+          event.preventDefault();
+        }}
+        onClick={(event) => {
+          const input = event.currentTarget.form?.querySelector<HTMLInputElement>(".search-input");
+          if (input) typeHash(input);
+        }}
+      >
+        <HashIcon />
+      </button>
       {!find && tags.length > 0 && (
         <ul className="search-chips" aria-label={t("list.tagFilters")}>
           {tags.map((tag) => (
@@ -201,12 +256,16 @@ export function SearchBox({
           if (!onList && !onNote) void navigate("/");
         }}
         onChange={(event) => {
+          const { value, selectionStart } = event.target;
+          const caret = selectionStart ?? value.length;
           if (find) {
-            find.onQuery(event.target.value);
+            // A tag begun (its first letter: "# " finds a Markdown heading):
+            // the tags are the library's, so is the search.
+            if (typedTag(value.slice(0, caret), value.slice(caret))) beginTag(value, caret);
+            else find.onQuery(value);
             return;
           }
-          const { value, selectionStart } = event.target;
-          setTyped({ value, caret: selectionStart ?? value.length });
+          setTyped({ value, caret });
           const typed = takeTags(value);
           change(withTags(typed.tags), typed.text);
         }}

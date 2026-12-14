@@ -188,6 +188,15 @@ export function HeadingIcon() {
   );
 }
 
+/** A number sign: type a tag. */
+export function HashIcon() {
+  return (
+    <Icon>
+      <path d="M10 4.5l-2 15M16 4.5l-2 15M5 9h14.5M4.5 15H19" />
+    </Icon>
+  );
+}
+
 export function SearchIcon() {
   return (
     <Icon>

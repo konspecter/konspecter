@@ -19,6 +19,16 @@ describe("typedTag", () => {
     expect(typedTag("# Heading", "")).toBeNull();
   });
 
+  it("takes a bare # as a tag begun, when asked to", () => {
+    expect(typedTag("Read #", "", { bare: true })).toEqual({ start: 6, prefix: "" });
+    expect(typedTag("#", " more", { bare: true })).toEqual({ start: 1, prefix: "" });
+    expect(typedTag("#java#", "", { bare: true })).toEqual({ start: 6, prefix: "" });
+    expect(typedTag("#ja", "", { bare: true })).toEqual({ start: 1, prefix: "ja" });
+    expect(typedTag("C#", "", { bare: true })).toBeNull();
+    expect(typedTag("##", "", { bare: true })).toBeNull();
+    expect(typedTag("#", "java", { bare: true })).toBeNull();
+  });
+
   it("is not inside a word", () => {
     expect(typedTag("#ja", "va")).toBeNull();
     expect(typedTag("#ja", "#x")).toBeNull();
@@ -59,8 +69,11 @@ describe("suggestTags", () => {
     expect(names("java")).toEqual(["java", "javascript"]);
   });
 
-  it("offers nothing for no prefix or no match, and at most eight", () => {
-    expect(names("")).toEqual([]);
+  it("offers the tags in most notes for no prefix", () => {
+    expect(names("")).toEqual(["jvm", "kotlin-java", "javascript", "jakarta", "java"]);
+  });
+
+  it("offers nothing for no match, and at most eight", () => {
     expect(names("rust")).toEqual([]);
     const many = Array.from({ length: 12 }, (_, index) => ({
       name: `t${String(index)}`,

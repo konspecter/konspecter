@@ -883,6 +883,11 @@ mark {
   height: 16px;
 }
 
+/* The # button, before the chips and the text: types a tag, offering them. */
+.search-hash {
+  margin-left: -3px;
+}
+
 .search-step-up .icon {
   transform: rotate(-90deg);
 }

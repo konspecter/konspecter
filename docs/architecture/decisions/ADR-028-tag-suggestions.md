@@ -1,7 +1,9 @@
 # ADR-028: Tags are suggested as they are typed
 
 Status: accepted (2026-10-30), amended 2026-11-06: tags that only contain the name typed are no
-longer offered after those starting with it. Narrows [ADR-006](ADR-006-codemirror.md), which
+longer offered after those starting with it; amended 2026-12-14: in the search box a bare `#`
+(typed, or the **#** button at its start) offers tags, and one begun in the search in the open
+note moves that search to the library. Narrows [ADR-006](ADR-006-codemirror.md), which
 left autocompletion out of the Markdown editor.
 
 ## Context
@@ -15,7 +17,11 @@ for the existing tags to be offered while one is typed, in the search box and in
 
 1. **Only tags are suggested**, nothing else: typing `#` and a character (by the tag rules,
    [tags](../tags.md)) lists the library's tags that start with the name typed, at most eight, each with how many notes have it (`domain/tag/tag-suggestions.ts`).
-   In a chain (`#java#co`) the last name is completed.
+   In a chain (`#java#co`) the last name is completed. In the search box a bare `#` is enough
+   and offers the tags in most notes (`typedTag(…, { bare: true })`); the editors still wait
+   for a character, so a heading's `#` stays quiet. A **#** button at the start of the search
+   box types the `#` at the caret, set apart from the words around it, for a phone's keyboard,
+   where `#` is a page away.
 2. **Nothing is written unless a tag is taken:** ↑/↓ choose, Enter or a click takes the chosen
    tag in place of the name typed, Escape closes the list. Enter on the very tag typed is not
    taken in the editors: the list closes and Enter starts a new line, so a tag at the end of a
@@ -34,4 +40,7 @@ for the existing tags to be offered while one is typed, in the search box and in
 
 - In the search box a tag taken becomes a filter chip at once.
 - Screen readers hear the list through `aria-activedescendant` on the field or the editor.
-- The search in the open note offers no tags: there `#` is text to find.
+- The search in the open note offers no tags itself: a tag begun there (a `#` and its first
+  letter typed, or the **#** button) moves the search to the library, as `Mod+P` does, with the
+  words typed, and the library's tags are offered. Emptying the box returns to the note. A `#`
+  that begins no tag stays text to find: `C#`, or `# Heading` in the Markdown source.

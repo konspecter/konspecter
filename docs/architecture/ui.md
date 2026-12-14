@@ -248,8 +248,11 @@ breakpoint in the CSS), in the browser, the PWA and the Android app alike.
   one, and × or Backspace at the start of the field removes one. The URL (`?q=#java hash`)
   stays the truth; the box re-splits it when it changes from elsewhere.
 - **Tag suggestions** ([ADR-028](decisions/ADR-028-tag-suggestions.md)): a tag being typed in
-  the box (searching the library, not the note) lists the library's tags under it (`TagSuggestionList`;
+  the box, from its bare `#` on, lists the library's tags under it (`TagSuggestionList`;
   above the island on small screens); Enter or a click takes one, which becomes a chip. The
+  **#** button at the box's start (a `search-step`, like find's ↑/↓) types the `#`. Searching
+  the note, a `#` that begins a tag moves the search to the library, the words typed going
+  along. The
   layout hands the suggester (`tagSuggester` over the catalog) down through a context, so the
   editors offer the same tags; the note page leaves its own note's tags out.
 - **Settings → Library** (desktop, `LibraryFolders.tsx`): the connected folders as a table

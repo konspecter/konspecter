@@ -14,16 +14,25 @@ const SHOWN = 8;
 const NAME_CHAR = /^[\p{L}\p{N}_#-]/u;
 // The tag rules (`parseTags`): "#" not after a letter, digit, "_" or "#"; a chain's last name.
 const TYPED = /(?<![\p{L}\p{N}_#])#(?:[\p{L}\p{N}_-]+#)*([\p{L}\p{N}_-]+)$/u;
+// The same, also with no name yet (a bare "#").
+const TYPED_BARE = /(?<![\p{L}\p{N}_#])#(?:[\p{L}\p{N}_-]+#)*([\p{L}\p{N}_-]*)$/u;
 
 /**
  * The tag being typed before the caret, given the text of its line or block
  * before and after the caret: where the name being typed starts in `before`,
  * and that much of it. In a chain (`#java#co`) it is the last name. Null
- * when no tag is being typed, or the caret is inside a word.
+ * when no tag is being typed, or the caret is inside a word. With `bare`, a
+ * "#" alone is a tag being typed too, with an empty prefix: the search box
+ * offers tags from the "#" on, the editors from the first letter (a heading's
+ * "#" offers nothing).
  */
-export function typedTag(before: string, after: string): { start: number; prefix: string } | null {
+export function typedTag(
+  before: string,
+  after: string,
+  { bare = false }: { bare?: boolean } = {},
+): { start: number; prefix: string } | null {
   if (NAME_CHAR.test(after)) return null;
-  const prefix = TYPED.exec(before)?.[1];
+  const prefix = (bare ? TYPED_BARE : TYPED).exec(before)?.[1];
   return prefix === undefined ? null : { start: before.length - prefix.length, prefix };
 }
 
@@ -48,11 +57,10 @@ export function knownTags(noteTags: Iterable<readonly string[]>): KnownTag[] {
  * The tags to offer for `prefix`, the name typed so far: only those starting
  * with it (the very tag first, then the ones in most notes, then by name), at
  * most eight. A tag merely containing it is not offered: `#ja` is not
- * `kotlin-java`.
+ * `kotlin-java`. An empty prefix (a bare "#") offers the tags in most notes.
  */
 export function suggestTags(known: readonly KnownTag[], prefix: string): KnownTag[] {
   const typed = prefix.toLowerCase();
-  if (typed === "") return [];
   const order = (a: KnownTag, b: KnownTag) =>
     Number(b.name === typed) - Number(a.name === typed) ||
     b.count - a.count ||
