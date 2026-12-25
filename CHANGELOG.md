@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.0 — 2026-12-25
 
 - **Share conspects:** with sync, share one conspect or every conspect with a tag. Right-click it
   in the sidebar and choose **Share…**, or use the button in Details, and enter the email
