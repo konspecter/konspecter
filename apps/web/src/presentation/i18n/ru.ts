@@ -190,11 +190,11 @@ export const ru: Dictionary = {
   "details.confirmDeleteFile": "Конспект «{title}» будет перемещён в корзину системы.",
   "details.deleteFailed": "Не удалось удалить конспект: {error}",
 
-  "sidebar.share": "Доступ",
+  "sidebar.share": "Общий доступ",
   "share.menu": "Поделиться…",
   "share.unshare": "Закрыть доступ",
   "share.leave": "Убрать",
-  "share.me": "Я",
+  "share.me": "Мои",
   "share.notHere": "«{title}» нет на этом устройстве",
   "share.title": "Поделиться: {title}",
   "share.hint": "Приглашённые смогут читать, но не менять. Приглашение придёт к ним в Konspecter.",
