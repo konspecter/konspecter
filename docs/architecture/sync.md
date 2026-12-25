@@ -27,7 +27,8 @@ On the desktop the notes are files, synced through `FolderSync` instead of `Note
 - `GET /api/sync?since=<cursor>&limit=<n>` returns the notes changed after the cursor, in
   sequence order and in their current state. Deleted notes are included as tombstones
   (`deleted_at`). It also returns the next `cursor`, whether there is `more`, the
-  account's current `key_id` and the revision of its Secrets settings (`secrets_revision`).
+  account's current `key_id`, and the revisions of its Secrets settings (`secrets_revision`) and
+  of its shares (`shares_revision`).
 - Notes arrive and leave as envelopes (`content`); a write under any key but the current
   one is refused (`409 encryption_required` / `key_mismatch`). A note may carry the name of
   its library folder (`folder`), an envelope too; a write without one keeps it
@@ -201,6 +202,32 @@ app stamps them (`updated`) when the owner changes them and calls `secretsChange
   record that does not open counts as none and is replaced. A server without
   `secrets_revision` (older) leaves the secrets on the device.
 
+## Sharing
+
+An account can share a note, or every note with a tag, with other accounts
+([ADR-036](decisions/ADR-036-sharing.md)). The notes sync as always; sharing adds a step at the end
+of the cycle (`#syncShares`, after the Secrets settings), offered only by a server that sends
+`shares_revision`:
+
+- **Receive:** when the revision moved, the engine reads the index (`GET /api/shares`: what the
+  account shares, what it is offered, no texts), then only the copies whose revision differs from
+  the one kept, and drops those no longer shared. The texts are kept in the `shared` store and the
+  index in `meta`, saved last, so a cycle cut short reads them again.
+- **Publish:** `planPublishing` (`domain/share/shares.ts`) compares the account's shares with its
+  notes: a copy missing or behind is uploaded, one that left the share is withdrawn. It looks only
+  at notes with nothing to push, leaves out secret ones (`settings.secrets.tags`, with or without a
+  PIN), and leaves alone a copy whose note is not on this device. `409 stale_copy` means the note
+  changed meanwhile: the next cycle settles it. A copy the server refuses for its content is not
+  sent again until the note changes. `507` shows storage as full, as for a note.
+- **`putSharedCopy` is the only method of `ApiClient` that sends text unencrypted.** The note
+  methods still take only what they encrypt themselves.
+- **Ids:** a share names the server's note id. The desktop's ids are file paths, so `FolderSync`
+  translates (`localId`, `serverId`). Received copies are never files.
+- The screens read `getShares()` and follow `subscribeShares`; `share`, `unshare`,
+  `removeSharePerson` and `answerShare` act on the server and then run a cycle. An invitation put
+  off (`postponeShare`) is remembered on the device only.
+- `resetSync` and disconnecting forget the shares and the copies.
+
 ## The desktop folder
 
 On the desktop the notes are the files of the connected folders
@@ -308,6 +335,9 @@ full" or "N not synced" when sync needs attention, and its antenna transmits whi
   change stream, signing in with the browser, a disconnected device keeping its notes,
   ciphertext-only traffic, locking and unlocking, a wrong passphrase, and a reset or a new
   key re-uploading everything.
+- `fake-shares.ts` lets several fake servers, one per account, share with each other;
+  `shares-sync.test.ts` runs two accounts from the invitation to unsharing, and checks that a note
+  that is not shared never leaves readable.
 - `real-server.e2e.test.ts` runs the two-device flow and the change stream against a real
   server. It sets encryption up when the account has none (`KONSPECTER_E2E_PASSPHRASE`,
   with a default) and unlocks:

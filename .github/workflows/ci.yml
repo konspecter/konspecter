@@ -164,11 +164,12 @@ jobs:
           cache-dependency-path: apps/server/go.sum
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @konspecter/e2e exec playwright install --with-deps chromium
-      - name: Start the server and create a test account
+      - name: Start the server and create the test accounts
         working-directory: apps/server
         run: |
           go build -o bin/server ./cmd/server
           echo "KONSPECTER_E2E_TOKEN=$(./bin/server create-user -email e2e@example.com | awk '/^token/{print $2}')" >> "$GITHUB_ENV"
+          echo "KONSPECTER_E2E_FRIEND_TOKEN=$(./bin/server create-user -email friend@example.com | awk '/^token/{print $2}')" >> "$GITHUB_ENV"
           ./bin/server serve > server.log 2>&1 &
       - name: Start the account site
         run: |

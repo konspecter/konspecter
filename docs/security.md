@@ -8,6 +8,7 @@ What Konspecter protects, from whom, and how. Every item below has tests unless 
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
 | Notes (local and on the server)      | the server, its database or backups being read; another user reading/changing them; XSS; loss           |
 | Accounts                             | password guessing, code guessing, account enumeration, CSRF, session theft, takeover through a provider |
+| Shared notes (readable copies)       | the server, its database or backups being read; people not invited; copies left after unsharing         |
 | Device tokens                        | theft from storage or logs; guessing; reuse after a device is lost; tricking someone into approving one |
 | The passphrase and the content key   | the server learning them; a stolen device; a lost passphrase                                            |
 | The user's files (desktop File Mode) | the web view reaching files outside the connected folders                                               |
@@ -19,7 +20,7 @@ What Konspecter protects, from whom, and how. Every item below has tests unless 
 
 ([ADR-017](architecture/decisions/ADR-017-end-to-end-encryption.md))
 
-- **The server never holds note text.** Notes are encrypted on the device with the
+- **The server never holds note text,** except what its owner shares (below). Notes are encrypted on the device with the
   account's content key (AES-256-GCM, a fresh IV per note, the note id as additional data)
   and sent as `ksp1.<key_id>.<base64url>`. The server refuses anything else, and anything
   under a key that is not the account's current one, checked in the write's transaction.
@@ -45,6 +46,28 @@ What Konspecter protects, from whom, and how. Every item below has tests unless 
   site is needed only to set up, change or recover the passphrase.
 - Losing both the passphrase and the recovery key loses the server's copies (devices keep
   theirs); a reset deletes them and starts over.
+
+### Shared notes
+
+([ADR-036](architecture/decisions/ADR-036-sharing.md))
+
+- **What is shared is not end-to-end encrypted.** The owner's app uploads a plain copy of a
+  shared note, or of each note with a shared tag, beside the encrypted one. A dialog says so
+  before the first invitation. Nothing else is ever sent readable: copies have an API of their
+  own, and the note routes still refuse anything but envelopes (tested against the fake server's
+  recorded requests).
+- **Secret notes stay out of a shared tag**, also while no PIN is set.
+- **Who reads:** only people who accepted, checked in the query that reads the copy. Anyone else,
+  an invited person who has not accepted included, gets `404`, so ids reveal nothing.
+- **Invitations do not enumerate accounts:** an address is answered the same with or without an
+  account. At most 50 people per share and 100 invitations per account per hour.
+- **An invitation reveals** the owner's name and address and the title (or tag) to the address
+  typed; accepting reveals the person's name and address to the owner.
+- **Unsharing deletes the copies** at once, and so do deleting the note, a key reset and deleting
+  the account. Database backups keep them until replaced, and what people read cannot be taken
+  back.
+- **A shared note is someone else's Markdown:** it is rendered by the same sanitized reader as
+  the account's own notes.
 
 ### Accounts and sessions (server)
 

@@ -26,6 +26,7 @@ import { slideIn } from "../hooks/use-slide";
 import { useSwipe } from "../hooks/use-swipe";
 import { Antenna } from "./Antenna";
 import { DetailsSlot } from "./details-slot";
+import { Inbox } from "./Inbox";
 import { IslandSlot } from "./island-slot";
 import { SettingsClose } from "./settings-close";
 import type { FolderRoots } from "../../application/notes/folder-roots";
@@ -155,6 +156,11 @@ export function Layout({
   const matchedId = noteMatch?.params.id;
   const currentNoteId = matchedId === undefined || matchedId === "new" ? null : matchedId;
   const onNote = noteMatch !== null;
+  const { shareId, noteId } = useMatch("/shared/:shareId/:noteId")?.params ?? {};
+  const currentSharedId =
+    shareId === undefined || noteId === undefined
+      ? null
+      : `${encodeURIComponent(shareId)}/${encodeURIComponent(noteId)}`;
   const [sidebarOpen, setSidebarOpen] = useState(initialSidebarOpen);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [detailsSlot, setDetailsSlot] = useState<HTMLDivElement | null>(null);
@@ -524,6 +530,7 @@ export function Layout({
           roots={roots}
           open={sidebarOpen}
           currentNoteId={currentNoteId}
+          currentSharedId={currentSharedId}
           activeTag={activeTag}
           newNote={newNote}
           tagNames={tagNames}
@@ -582,6 +589,7 @@ export function Layout({
                 }}
               />
               <ModeToggle mode={mode} onChange={onModeChange} />
+              <Inbox />
               <span className="topbar-space" data-tauri-drag-region="" />
               {sync && <SyncIndicator sync={sync} />}
               <Antenna activity={activity} sync={sync} />

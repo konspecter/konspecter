@@ -6,9 +6,20 @@ import {
   takenSecrets,
   type RemoteSecrets,
 } from "../../domain/secret/synced";
+import { noteTags, readNote } from "../../domain/note/note";
+import {
+  NO_SHARES,
+  parseShareIndex,
+  planPublishing,
+  withCopy,
+  type CopyChange,
+  type SettledNote,
+  type ShareIndex,
+  type SharedNote,
+} from "../../domain/share/shares";
 import { planResolution } from "../../domain/sync/conflicts";
 import type { ConnectLink } from "../../domain/sync/connect-link";
-import type { RemoteNote, SyncEntry } from "../../domain/sync/sync-state";
+import { isSettled, type RemoteNote, type SyncEntry } from "../../domain/sync/sync-state";
 import {
   ApiClient,
   ApiError,
@@ -23,6 +34,7 @@ import {
   type HandedKey,
   type AccountState,
   type ServerConfig,
+  type ShareRequest,
   type SyncAccess,
   type SyncStorage,
 } from "../http/api-client";
@@ -117,13 +129,33 @@ export type SyncStore = Pick<
   | "setSyncCursor"
   | "loadMeta"
   | "saveMeta"
+  | "syncedNote"
+  | "sharedNotes"
+  | "sharedNote"
+  | "saveSharedNote"
+  | "dropSharedNotes"
 > & {
+  /** The app's id of a synced note, null when it is not here; without it, the ids are the same. */
+  localId?(noteId: string): string | null;
+  /** The server's id of a note of the app, null when it has none yet. */
+  serverId?(localId: string): string | null;
   /**
    * Every change on the server is applied. Returns whether notes held back
    * until then are ready to push (a folder new to sync, once matched).
    */
   pulled?(): Promise<boolean>;
 };
+
+/** What the account shares and is offered, as the screens show it (ADR-036). */
+export type Shares = {
+  /** Whether the server shares notes at all: not before the first sync, nor an older one. */
+  readonly available: boolean;
+  readonly index: ShareIndex;
+  /** The invitations answered with "Later" on this device: not asked about again. */
+  readonly postponed: readonly string[];
+};
+
+const SHARING_UNAVAILABLE: Shares = { available: false, index: NO_SHARES, postponed: [] };
 
 type StoredConfig = ServerConfig & { readonly account: Account };
 
@@ -197,6 +229,25 @@ const SECRETS_KEY = "secretsSync";
 type SecretsSync = { readonly revision: number; readonly synced: string };
 const NEVER_SYNCED: SecretsSync = { revision: 0, synced: secretsText(NO_SECRETS) };
 
+/** What the account shares and is offered, as last read: `Shares` without `available`. */
+const SHARES_KEY = "shares";
+
+function parseStoredShares(value: unknown): Shares {
+  if (typeof value !== "object" || value === null) return SHARING_UNAVAILABLE;
+  const { index, postponed } = value as Record<string, unknown>;
+  try {
+    return {
+      available: true,
+      index: parseShareIndex(index),
+      postponed: Array.isArray(postponed)
+        ? postponed.filter((id): id is string => typeof id === "string")
+        : [],
+    };
+  } catch {
+    return SHARING_UNAVAILABLE; // Read again from the server.
+  }
+}
+
 function parseSecretsSync(value: unknown): SecretsSync {
   if (typeof value !== "object" || value === null) return NEVER_SYNCED;
   const { revision, synced } = value as Record<string, unknown>;
@@ -267,6 +318,12 @@ export class SyncEngine {
   readonly #onWiped: ((receipt: WipeReceipt) => Promise<void>) | null;
   readonly #secrets: SecretsSettings | null;
   readonly #secretsListeners = new Set<(secrets: Secrets) => void>();
+  #shares: Shares = SHARING_UNAVAILABLE;
+  readonly #sharesListeners = new Set<() => void>();
+  /** The tags of notes as of a revision, so a cycle reads only the changed ones. */
+  readonly #tags = new Map<string, SettledNote>();
+  /** Copies the server refused for good (too large, not text), by revision. */
+  readonly #refusedCopies = new Set<string>();
   /** Told to wipe itself: no cycle, timer or stream starts again. */
   #wiped = false;
 
@@ -332,6 +389,14 @@ export class SyncEngine {
     this.#schedule(LOCAL_CHANGE_DELAY_MS, { sooner: true });
   }
 
+  /** What the account shares and is offered (useSyncExternalStore). */
+  getShares = (): Shares => this.#shares;
+
+  subscribeShares = (listener: () => void): (() => void) => {
+    this.#sharesListeners.add(listener);
+    return () => this.#sharesListeners.delete(listener);
+  };
+
   #setStatus(changes: Partial<SyncStatus>): void {
     this.#status = { ...this.#status, ...changes };
     for (const listener of this.#listeners) listener();
@@ -342,6 +407,7 @@ export class SyncEngine {
   /** Loads the saved server connection and starts syncing if there is one. */
   async start(): Promise<void> {
     await this.#loadKey();
+    this.#showShares(parseStoredShares(await this.#store.loadMeta(SHARES_KEY)));
     const saved = parseStoredConfig(await this.#store.loadMeta(CONFIG_KEY));
     if (saved?.disconnected) {
       this.#disconnected = { serverUrl: saved.serverUrl, account: saved.account };
@@ -522,6 +588,7 @@ export class SyncEngine {
     await this.#store.saveMeta(CONFIG_KEY, undefined);
     await this.#credentials?.clear();
     await this.#saveKey(null, null);
+    await this.#forgetShares();
     this.#setStatus({
       state: "disabled",
       account: null,
@@ -541,6 +608,7 @@ export class SyncEngine {
   async #resetSync(): Promise<void> {
     await this.#store.resetSync();
     await this.#store.saveMeta(SECRETS_KEY, undefined);
+    await this.#forgetShares();
   }
 
   async #loadKey(): Promise<void> {
@@ -580,6 +648,7 @@ export class SyncEngine {
     await this.#store.saveMeta(CONFIG_KEY, { ...this.#disconnected, disconnected: true });
     await this.#credentials?.clear();
     await this.#saveKey(this.#keyId, null); // Forget the key; its id tells the same one again.
+    await this.#forgetShares(); // Other people's notes; they come back with the connection.
     await this.#refreshCounts({ state: "disconnected", error, lock: null, ...this.#disconnected });
   }
 
@@ -738,11 +807,13 @@ export class SyncEngine {
         changed += pushed.tried;
       }
       await this.#syncSecrets(client, pulled.secretsRevision);
+      const copies = await this.#syncShares(client, pulled.sharesRevision);
+      changed += copies.sent;
       this.#failures = 0;
       // What was sent or received changes how full the storage is.
       const known = await this.#accountState(client, wasUnpaid || changed > 0);
       await this.#refreshCounts({
-        state: pushed.full ? "full" : "idle",
+        state: pushed.full || copies.full ? "full" : "idle",
         lastSyncedAt: this.#now().toISOString(),
         error: null,
         lock: null,
@@ -940,9 +1011,14 @@ export class SyncEngine {
 
   /**
    * Applies every change on the server; returns how many there were, and the
-   * revision of the account's Secrets settings (null: the server has none).
+   * revisions of the account's Secrets settings and shares (null: the server
+   * has none).
    */
-  async #pull(client: ApiClient): Promise<{ count: number; secretsRevision: number | null }> {
+  async #pull(client: ApiClient): Promise<{
+    count: number;
+    secretsRevision: number | null;
+    sharesRevision: number | null;
+  }> {
     let cursor = await this.#store.syncCursor();
     let count = 0;
     for (;;) {
@@ -954,7 +1030,8 @@ export class SyncEngine {
       count += page.notes.length;
       cursor = page.cursor;
       await this.#store.setSyncCursor(cursor);
-      if (!page.more) return { count, secretsRevision: page.secretsRevision };
+      const { secretsRevision, sharesRevision } = page;
+      if (!page.more) return { count, secretsRevision, sharesRevision };
     }
   }
 
@@ -1042,6 +1119,225 @@ export class SyncEngine {
     return true;
   }
 
+  // --- Sharing (ADR-036) -----------------------------------------------------
+
+  /** The app's id of one of the account's notes; null when it is not on this device. */
+  localNoteId(noteId: string): string | null {
+    return this.#store.localId ? this.#store.localId(noteId) : noteId;
+  }
+
+  /** The server's id of a note of the app; null for one sync has not taken up yet. */
+  serverNoteId(localId: string): string | null {
+    return this.#store.serverId ? this.#store.serverId(localId) : localId;
+  }
+
+  /** The notes shared with this account, with their texts. */
+  sharedNotes(): Promise<SharedNote[]> {
+    return this.#store.sharedNotes();
+  }
+
+  sharedNote(shareId: string, noteId: string): Promise<SharedNote | null> {
+    return this.#store.sharedNote(shareId, noteId);
+  }
+
+  /**
+   * Shares a note (by its server id) or a tag, and uploads its copies: from
+   * here on the server and the people invited can read it. One never synced
+   * is sent first. Throws SharePeopleError when someone cannot be invited.
+   */
+  async share(request: ShareRequest): Promise<void> {
+    if (request.noteId !== undefined && !(await this.#store.syncedNote(request.noteId))) {
+      await this.syncNow();
+    }
+    await this.#changeShares((client) => client.createShare(request));
+  }
+
+  /** Stops sharing: the server deletes the copies. */
+  unshare(shareId: string): Promise<void> {
+    return this.#changeShares((client) => client.deleteShare(shareId));
+  }
+
+  removeSharePerson(shareId: string, personId: string): Promise<void> {
+    return this.#changeShares((client) => client.removeSharePerson(shareId, personId));
+  }
+
+  /** Accepts an invitation, or declines it, or leaves a share accepted before. */
+  answerShare(shareId: string, accept: boolean): Promise<void> {
+    return this.#changeShares((client) => client.answerShare(shareId, accept));
+  }
+
+  /** "Later": the invitation stays in the inbox, and this device does not ask again. */
+  async postponeShare(shareId: string): Promise<void> {
+    if (this.#shares.postponed.includes(shareId)) return;
+    await this.#keepShares({
+      ...this.#shares,
+      postponed: [...this.#shares.postponed, shareId],
+    });
+  }
+
+  /** Makes a change on the server, then syncs, so the screens and the copies follow it. */
+  async #changeShares(change: (client: ApiClient) => Promise<void>): Promise<void> {
+    const config = this.#config;
+    if (!config) throw new Error("Not connected");
+    try {
+      await change(this.#client(config));
+    } catch (error) {
+      // Gone already (unshared, or removed, elsewhere): show what is left.
+      if (error instanceof ApiError && error.status === 404) void this.syncNow();
+      throw error;
+    }
+    await this.syncNow();
+  }
+
+  #showShares(shares: Shares): void {
+    this.#shares = shares;
+    for (const listener of this.#sharesListeners) listener();
+  }
+
+  async #keepShares(shares: Shares): Promise<void> {
+    const { index, postponed } = shares;
+    await this.#store.saveMeta(SHARES_KEY, { index, postponed });
+    this.#showShares(shares);
+  }
+
+  async #forgetShares(): Promise<void> {
+    this.#tags.clear();
+    this.#refusedCopies.clear();
+    if (!this.#shares.available) return;
+    await this.#store.saveMeta(SHARES_KEY, undefined);
+    await this.#store.dropSharedNotes();
+    this.#showShares(SHARING_UNAVAILABLE);
+  }
+
+  /**
+   * Takes in what changed in the shares when their revision moved, then
+   * brings the copies of the notes shared from here up to date. Returns how
+   * many copies were sent, and whether any waits for room in the storage.
+   */
+  async #syncShares(
+    client: ApiClient,
+    serverRevision: number | null,
+  ): Promise<{ sent: number; full: boolean }> {
+    if (serverRevision === null) {
+      await this.#forgetShares();
+      return { sent: 0, full: false };
+    }
+    if (!this.#shares.available || this.#shares.index.revision !== serverRevision) {
+      const index = serverRevision === 0 ? NO_SHARES : await client.shares();
+      await this.#receiveCopies(client, index);
+      const waiting = new Set(index.received.map((share) => share.id));
+      // Saved last: a cycle cut short reads them again.
+      await this.#keepShares({
+        available: true,
+        index,
+        postponed: this.#shares.postponed.filter((id) => waiting.has(id)),
+      });
+    }
+    return this.#publishCopies(client);
+  }
+
+  /** Reads the notes shared with this account that changed, and drops those no longer shared. */
+  async #receiveCopies(client: ApiClient, index: ShareIndex): Promise<void> {
+    const key = (shareId: string, noteId: string) => `${shareId}/${noteId}`;
+    const offered = new Set(
+      index.received.flatMap((share) => share.copies.map((copy) => key(share.id, copy.noteId))),
+    );
+    await this.#store.dropSharedNotes((note) => offered.has(key(note.shareId, note.noteId)));
+    const kept = new Map(
+      (await this.#store.sharedNotes()).map((note) => [
+        key(note.shareId, note.noteId),
+        note.revision,
+      ]),
+    );
+    for (const { id: shareId, copies } of index.received) {
+      for (const { noteId, revision } of copies) {
+        if (kept.get(key(shareId, noteId)) === revision) continue;
+        const copy = await client.sharedCopy(shareId, noteId);
+        // Withdrawn meanwhile: the shares' revision moved, and the next cycle drops it.
+        if (copy) await this.#store.saveSharedNote({ shareId, noteId, ...copy });
+      }
+    }
+  }
+
+  /**
+   * Uploads the copies that are missing or behind and withdraws those that
+   * left their share. It compares states, so what one cycle did not finish
+   * the next one does, on any of the owner's devices.
+   */
+  async #publishCopies(client: ApiClient): Promise<{ sent: number; full: boolean }> {
+    const { mine } = this.#shares.index;
+    if (mine.length === 0) return { sent: 0, full: false };
+    const secretTags = new Set((await this.#secrets?.read())?.tags);
+    const notes = await this.#settledNotes(mine.some((share) => share.tag !== null));
+    const { upload, withdraw } = planPublishing(mine, notes, secretTags);
+    let sent = 0;
+    let full = false;
+    for (const change of withdraw) {
+      if ((await this.#sendCopy(client, change, null)) === "sent") sent += 1;
+    }
+    for (const change of upload) {
+      if (this.#refusedCopies.has(refusalKey(change))) continue;
+      const note = await this.#store.syncedNote(change.noteId);
+      if (note?.revision !== change.revision) continue; // Edited meanwhile: next time.
+      const result = await this.#sendCopy(client, change, note.markdown);
+      if (result === "sent") sent += 1;
+      if (result === "full") full = true;
+    }
+    return { sent, full };
+  }
+
+  /** The notes with nothing to send, with their tags if the shares need them. */
+  async #settledNotes(withTags: boolean): Promise<SettledNote[]> {
+    const notes: SettledNote[] = [];
+    for (const entry of (await this.#store.syncEntries()).filter(isSettled)) {
+      const { noteId: id, baseRevision: revision } = entry;
+      if (!withTags) {
+        notes.push({ id, revision, tags: [] });
+        continue;
+      }
+      let known = this.#tags.get(id);
+      if (known?.revision !== revision) {
+        const note = await this.#store.syncedNote(id);
+        if (!note) continue;
+        const tags = noteTags(readNote({ id, markdown: note.markdown })).map((tag) => tag.name);
+        known = { id, revision: note.revision, tags };
+        this.#tags.set(id, known);
+      }
+      notes.push(known);
+    }
+    return notes;
+  }
+
+  /** Uploads a copy (`markdown`), or withdraws it (null). */
+  async #sendCopy(
+    client: ApiClient,
+    change: CopyChange,
+    markdown: string | null,
+  ): Promise<"sent" | "full" | "skipped"> {
+    const { shareId, noteId, revision } = change;
+    try {
+      if (markdown === null) await client.deleteSharedCopy(shareId, noteId, revision);
+      else await client.putSharedCopy(shareId, noteId, markdown, revision);
+    } catch (error) {
+      if (isQuotaExceeded(error)) return "full";
+      if (!(error instanceof ApiError)) throw error;
+      // Unshared, deleted or changed on another device: the next cycle knows.
+      if (error.status === 404 || error.code === "stale_copy") return "skipped";
+      if (error.status === 400 || error.status === 413) {
+        console.error("The server refused the copy of a shared note:", error);
+        this.#refusedCopies.add(refusalKey(change));
+        return "skipped";
+      }
+      throw error;
+    }
+    const shares = this.#shares;
+    await this.#keepShares({
+      ...shares,
+      index: withCopy(shares.index, change, markdown !== null),
+    });
+    return "sent";
+  }
+
   /**
    * Settles every note held back as a conflict: the later edit wins (see
    * domain/sync/conflicts.ts). Returns whether any conflict was settled.
@@ -1068,6 +1364,10 @@ export class SyncEngine {
   #client(config: ServerConfig): ApiClient {
     return new ApiClient(config, this.#fetch, this.#cipher);
   }
+}
+
+function refusalKey({ shareId, noteId, revision }: CopyChange): string {
+  return `${shareId}/${noteId}/${String(revision)}`;
 }
 
 /** The account's storage on the server has no room for the change (its quota). */

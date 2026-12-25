@@ -22,15 +22,17 @@ in-memory implementation of the IndexedDB spec.
 
 ## Schema
 
-Database `konspecter`, version 5:
+Database `konspecter`, version 7:
 
-| Object store | Key       | Value                                                                     |
-| ------------ | --------- | ------------------------------------------------------------------------- |
-| `notes`      | note `id` | `{ id, markdown }` (see [domain model](domain-model.md))                  |
-| `tags`       | `noteId`  | `{ noteId, written, memberOf }`, derived, `memberOf` multiEntry idx       |
-| `meta`       | name      | `tagIndexVersion`                                                         |
-| `reading`    | note id   | `{ noteId, position, updatedAt }`, user state (see [reading](reading.md)) |
-| `sync`       | note id   | sync bookkeeping (see [sync](sync.md))                                    |
+| Object store | Key       | Value                                                                          |
+| ------------ | --------- | ------------------------------------------------------------------------------ |
+| `notes`      | note `id` | `{ id, markdown }` (see [domain model](domain-model.md))                       |
+| `tags`       | `noteId`  | `{ noteId, written, memberOf }`, derived, `memberOf` multiEntry idx            |
+| `meta`       | name      | `tagIndexVersion`                                                              |
+| `reading`    | note id   | `{ noteId, position, updatedAt }`, user state (see [reading](reading.md))      |
+| `sync`       | note id   | sync bookkeeping (see [sync](sync.md))                                         |
+| `links`      | file      | desktop: the synced note of each file (see [sync](sync.md#the-desktop-folder)) |
+| `shared`     | share, id | the notes other people share with the account (see [sync](sync.md#sharing))    |
 
 Keys are out-of-line (`put(note, note.id)`), and only `id` and `markdown` are written. The
 store has no secondary indexes. The note catalog (`application/notes/note-catalog.ts`) reads all
@@ -49,6 +51,8 @@ Schema changes bump `DATABASE_VERSION` and add an upgrade step in `openNoteStore
 | 3       | same                                     | adds `tags` and `meta`. The tag index is built on open                                                                      |
 | 4       | same                                     | adds `reading`                                                                                                              |
 | 5       | same                                     | adds `sync` (filled when sync is first connected)                                                                           |
+| 6       | same                                     | adds `links` (desktop: which file is which synced note)                                                                     |
+| 7       | same                                     | adds `shared` (the notes shared with the account)                                                                           |
 
 Migrations never discard text. A record whose frontmatter cannot be parsed keeps its Markdown
 unchanged and loses only the record dates. Records that are not notes at all are left as

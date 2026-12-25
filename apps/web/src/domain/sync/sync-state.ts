@@ -120,3 +120,8 @@ export function parseSyncBlock(value: unknown): SyncBlock | null {
 export function isPending(entry: SyncEntry): boolean {
   return entry.dirty && entry.blocked === null;
 }
+
+/** Whether the server has the note exactly as it is here. */
+export function isSettled(entry: SyncEntry): entry is SyncEntry & { baseRevision: number } {
+  return !entry.dirty && !entry.deleted && entry.blocked === null && entry.baseRevision !== null;
+}

@@ -28,12 +28,13 @@ changes next to it. `git push --no-verify` skips the checks.
 
 ### Against a live server
 
-Three end-to-end tests need the real stack; without their variables they are skipped. CI
+Four end-to-end tests need the real stack; without their variables they are skipped. CI
 runs all of them.
 
 | Test                                                 | Variables                                                                                                 |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `tests/e2e/sync.spec.ts`, `real-server.e2e.test.ts`  | `KONSPECTER_E2E_URL`, `KONSPECTER_E2E_TOKEN` (`server create-user`); `KONSPECTER_E2E_PASSPHRASE` optional |
+| `tests/e2e/sharing.spec.ts` (two accounts)           | the same, and `KONSPECTER_E2E_FRIEND_TOKEN`: the token of `friend@example.com`                            |
 | `tests/e2e/account.spec.ts` (the whole account flow) | `KONSPECTER_E2E_SITE_URL`, `KONSPECTER_E2E_MAIL_LOG`                                                      |
 
 The sync tests set up encryption for the token's account when it has none, with
@@ -51,6 +52,7 @@ export KONSPECTER_DATABASE_URL=postgres://… KONSPECTER_ADDR=127.0.0.1:8080 \
 pnpm dev:site &
 export KONSPECTER_E2E_URL=http://127.0.0.1:8080 \
   KONSPECTER_E2E_TOKEN=$(cd apps/server && go run ./cmd/server create-user -email e2e@example.com | awk '/^token/{print $2}') \
+  KONSPECTER_E2E_FRIEND_TOKEN=$(cd apps/server && go run ./cmd/server create-user -email friend@example.com | awk '/^token/{print $2}') \
   KONSPECTER_E2E_SITE_URL=http://localhost:5174 KONSPECTER_E2E_MAIL_LOG=/tmp/server.log
 pnpm e2e
 ```
@@ -66,7 +68,7 @@ pnpm e2e
 | Search query parsing, snippets                                        | `domain/search/*.test.ts`                                                                     |
 | Conflict strategy (the later edit wins)                               | `domain/sync/conflicts.test.ts`                                                               |
 | Reading position, caret, last location, settings                      | `domain/reading`, `domain/settings`, `NotePage.reading.test.tsx`, `app/last-location.test.ts` |
-| Storage, migrations v1→v5, tag index, self-repair, recovery           | `infrastructure/storage/*.test.ts`                                                            |
+| Storage, migrations v1→v7, tag index, self-repair, recovery           | `infrastructure/storage/*.test.ts`                                                            |
 | Search index (ranking, prefix, fuzzy, combined)                       | `infrastructure/search/search-index.test.ts`                                                  |
 | Sync engine (2–3 devices, offline queue, backoff, conflicts, stream)  | `infrastructure/sync/sync-engine.test.ts` (fake server), `change-stream.test.ts`              |
 | Encryption in sync (ciphertext only, lock, unlock, new key, reset)    | `sync-engine.test.ts` ("end-to-end encryption"), `SyncSettings.test.tsx`                      |
@@ -76,6 +78,7 @@ pnpm e2e
 | Account site (loaders, actions, pages, devices, activate, encryption) | `apps/site/app/**/*.test.ts(x)` (fetch stubbed as the API)                                    |
 | The whole account flow, live                                          | `tests/e2e/account.spec.ts`                                                                   |
 | File Mode (discovery, write-back, watcher changes, renames, races)    | `infrastructure/folder/folder-store.test.ts`, Rust `folder.rs`/`lib.rs` tests                 |
+| Sharing (people, what is published, two accounts, dialogs, inbox)     | `domain/share`, `shares-sync.test.ts`, `app/sharing.test.tsx`, Go `shares`, `sharing.spec.ts` |
 | Several folders (ids, routing, tags, search, sync, the folder list)   | `folder-library.test.ts`, `folder-sync.test.ts`, App "several folders", Rust `library.rs`     |
 | Import / export (validation, dedupe, ZIP round-trip)                  | `application/library/import-export.test.ts`                                                   |
 | Markdown rendering and HTML safety (XSS vectors)                      | `presentation/markdown/MarkdownView.test.tsx`, e2e "HTML in a note cannot run script"         |
@@ -101,6 +104,7 @@ pnpm e2e
 | selection drawn over the Markdown source it covers       | —                                                      | `markdown-source.spec.ts` (laptop and phone)              |
 | a cursor that stands out in either theme, wider on touch | —                                                      | `markdown-source.spec.ts`                                 |
 | local edit → sync → server                               | sync engine vs fake server, vitest real-server test    | `sync.spec.ts` (two browser contexts)                     |
+| share → accept → edit → unshare                          | two accounts on a fake server, Go storage tests        | `sharing.spec.ts` (two accounts, one on a phone)          |
 | register → encrypt → connect → disconnect → delete       | site and engine tests, Go handler tests                | `account.spec.ts` (live server, site and app)             |
 | external file edit → watcher → document                  | FolderStore watcher tests, Rust real-watcher test      | — (needs the desktop app)                                 |
 | folders added, named, removed; new notes in a folder     | FolderLibrary, FolderSync, App "several folders"       | — (needs the desktop app)                                 |

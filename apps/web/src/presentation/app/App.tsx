@@ -15,10 +15,12 @@ import { Layout } from "../components/Layout";
 import { ReformatPrompts } from "../components/ReformatPrompt";
 import { touchSecrets } from "../../domain/secret/secrets";
 import { pinResetPage, SecretsContext, secretView } from "../components/secrets";
+import { SharingProvider } from "../components/SharingProvider";
 import { preloadEditor } from "../editors/LazyNoteEditor";
 import { preloadReader } from "../markdown/LazyMarkdownView";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { NotePage } from "../pages/NotePage";
+import { SharedNotePage } from "../pages/SharedNotePage";
 import { NotesPage } from "../pages/NotesPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { applyLanguage } from "../i18n/setup";
@@ -191,8 +193,8 @@ export function App({
   );
   // A new language renders everything again: labels are looked up when
   // rendering, and memoized parts would otherwise keep the old ones.
-  return (
-    <SecretsContext value={secrets}>
+  const pages = (
+    <>
       {library && <ReformatPrompts library={library} />}
       <Routes key={settings.language}>
         <Route
@@ -232,6 +234,9 @@ export function App({
           <Route path="conspects/new" element={notePage} />
           <Route path="conspects/:id" element={notePage} />
           <Route path="notes/*" element={<OldNotePath />} />
+          {sync && (
+            <Route path="shared/:shareId/:noteId" element={<SharedNotePage sync={sync} />} />
+          )}
           <Route
             path="settings"
             element={
@@ -249,6 +254,17 @@ export function App({
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
+    </>
+  );
+  return (
+    <SecretsContext value={secrets}>
+      {sync ? (
+        <SharingProvider sync={sync} catalog={catalog}>
+          {pages}
+        </SharingProvider>
+      ) : (
+        pages
+      )}
     </SecretsContext>
   );
 }

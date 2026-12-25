@@ -1,6 +1,7 @@
 import { decryptNote, encryptNote, keyFromJson, type KeyRecord } from "@konspecter/crypto";
 import { parseSecrets, type Secrets } from "../../domain/secret/secrets";
 import type { RemoteSecrets } from "../../domain/secret/synced";
+import { parseShareIndex, type ShareIndex } from "../../domain/share/shares";
 import { parseRemoteNote, type RemoteNote } from "../../domain/sync/sync-state";
 
 export type ServerConfig = {
@@ -65,6 +66,22 @@ export type ChangesPage = {
    * server from before they synced.
    */
   readonly secretsRevision: number | null;
+  /**
+   * The revision of what the account shares and is offered (ADR-036); null
+   * from a server without sharing.
+   */
+  readonly sharesRevision: number | null;
+};
+
+/** What to share: a note, by its server id, or a tag, by its name. */
+export type ShareRequest = (
+  | { readonly noteId: string; readonly tag?: undefined }
+  | { readonly tag: string; readonly noteId?: undefined }
+) & {
+  /** What the invitation calls it. */
+  readonly title: string;
+  /** Email addresses and account ids. */
+  readonly people: readonly string[];
 };
 
 /** The account's content key, unlocked: notes are encrypted and decrypted with it. */
@@ -109,6 +126,22 @@ export class SecretsConflictError extends ApiError {
   }
 }
 
+/**
+ * An invitation names people it cannot reach: neither an address nor an id,
+ * the owner (`invalid_people`), or ids no account has (`unknown_people`). No
+ * one was invited.
+ */
+export class SharePeopleError extends ApiError {
+  override readonly name = "SharePeopleError";
+  constructor(
+    code: string,
+    message: string,
+    readonly people: readonly string[],
+  ) {
+    super(400, code, message);
+  }
+}
+
 /** The server could not be reached. */
 export class NetworkError extends Error {
   override readonly name = "NetworkError";
@@ -132,6 +165,7 @@ class WireConflict extends Error {
  * It is the one place notes are encrypted: with a cipher, notes go out as
  * envelopes and come back decrypted, so everything above it (the sync
  * engine, conflict resolution, the note store) works with plain Markdown.
+ * The one exception is `putSharedCopy`: a copy of a note its owner shares.
  */
 export class ApiClient {
   readonly #base: string;
@@ -313,18 +347,85 @@ export class ApiClient {
       await this.#request("GET", `api/sync?since=${String(since)}&limit=${String(limit)}`),
     );
     const { notes, cursor, more, key_id: keyId, secrets_revision: revision } = body;
+    const { shares_revision: shares } = body;
     if (!Array.isArray(notes) || typeof cursor !== "number" || typeof more !== "boolean") {
       throw invalid("changes");
     }
     const current = typeof keyId === "string" ? keyId : null;
     const secretsRevision = typeof revision === "number" ? revision : null;
+    const sharesRevision = typeof shares === "number" ? shares : null;
+    const account = { keyId: current, secretsRevision, sharesRevision };
     // Notes of another key cannot be read: nothing is taken (the cursor stays),
     // and the caller sees keyId and unlocks the current key first.
     if (current !== this.#cipher?.keyId)
-      return { notes: [], cursor: since, more: false, keyId: current, secretsRevision };
+      return { notes: [], cursor: since, more: false, ...account };
     const remote: RemoteNote[] = [];
     for (const note of notes as unknown[]) remote.push(await this.#remote(note));
-    return { notes: remote, cursor, more, keyId: current, secretsRevision };
+    return { notes: remote, cursor, more, ...account };
+  }
+
+  // --- Sharing (ADR-036) ---------------------------------------------------
+
+  /** Everything the account shares and is offered, without the notes' texts. */
+  async shares(): Promise<ShareIndex> {
+    return parseShares(await this.#request("GET", "api/shares"));
+  }
+
+  /** Invites people to a note or a tag; one shared already gets them added. */
+  async createShare({ noteId, tag, title, people }: ShareRequest): Promise<void> {
+    await this.#request("POST", "api/shares", {
+      ...(noteId === undefined ? { tag } : { note_id: noteId }),
+      title,
+      people,
+    });
+  }
+
+  async deleteShare(shareId: string): Promise<void> {
+    await this.#request("DELETE", sharePath(shareId));
+  }
+
+  async removeSharePerson(shareId: string, personId: string): Promise<void> {
+    await this.#request("DELETE", `${sharePath(shareId)}/people/${encodeURIComponent(personId)}`);
+  }
+
+  /** Accepts an invitation, or declines it (which also leaves a share accepted before). */
+  async answerShare(shareId: string, accept: boolean): Promise<void> {
+    await this.#request("POST", `${sharePath(shareId)}/${accept ? "accept" : "decline"}`);
+  }
+
+  /**
+   * Uploads the copy of a note its owner shares, made from its `revision`.
+   * It is **not encrypted**: the server and the people invited can read it.
+   */
+  async putSharedCopy(
+    shareId: string,
+    noteId: string,
+    markdown: string,
+    revision: number,
+  ): Promise<void> {
+    await this.#request("PUT", copyPath(shareId, noteId), { markdown, revision });
+  }
+
+  async deleteSharedCopy(shareId: string, noteId: string, revision: number): Promise<void> {
+    await this.#request("DELETE", `${copyPath(shareId, noteId)}?revision=${String(revision)}`);
+  }
+
+  /** A note shared with this account; null once it no longer is. */
+  async sharedCopy(
+    shareId: string,
+    noteId: string,
+  ): Promise<{ markdown: string; revision: number } | null> {
+    try {
+      const body = asRecord(await this.#request("GET", copyPath(shareId, noteId)));
+      const { markdown, revision } = body;
+      if (typeof markdown !== "string" || typeof revision !== "number") {
+        throw invalid("shared note");
+      }
+      return { markdown, revision };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }
   }
 
   /** The account's Secrets settings (ADR-035), opened. */
@@ -418,6 +519,46 @@ const SECRETS_AAD = "/secrets";
 /** What a note's folder name is sealed for: never a note id (they hold no "/"). */
 function folderAad(noteId: string): string {
   return `${noteId}/folder`;
+}
+
+function sharePath(shareId: string): string {
+  return `api/shares/${encodeURIComponent(shareId)}`;
+}
+
+function copyPath(shareId: string, noteId: string): string {
+  return `${sharePath(shareId)}/notes/${encodeURIComponent(noteId)}`;
+}
+
+function parseShares(value: unknown): ShareIndex {
+  // Null for anything but a list, which `parseShareIndex` refuses.
+  const items = (list: unknown) => (Array.isArray(list) ? (list as unknown[]).map(asRecord) : null);
+  const share = (item: Record<string, unknown>) => {
+    const copies = items(item.notes);
+    return {
+      ...item,
+      noteId: item.note_id,
+      copies: copies?.map((copy) => ({ noteId: copy.note_id, revision: copy.revision })),
+    };
+  };
+  const { revision, mine, received } = asRecord(value);
+  try {
+    const own = items(mine);
+    const offered = items(received);
+    return parseShareIndex({
+      revision,
+      mine: own?.map((item) => ({
+        ...share(item),
+        people: items(item.people)?.map((person) => ({
+          ...person,
+          userId: person.user_id,
+          accepted: typeof person.accepted_at === "string",
+        })),
+      })),
+      received: offered?.map(share),
+    });
+  } catch {
+    throw invalid("list of shares");
+  }
 }
 
 function parseKey(value: unknown): KeyRecord {
@@ -620,6 +761,10 @@ async function failure(response: Response): Promise<never> {
     typeof error.message === "string" ? error.message : `Server error ${String(response.status)}`;
   if (response.status === 409 && code === "revision_conflict") {
     throw new WireConflict(message, record.current);
+  }
+  if (response.status === 400 && Array.isArray(record.people)) {
+    const people = record.people.filter((person) => typeof person === "string");
+    throw new SharePeopleError(code, message, people);
   }
   throw new ApiError(response.status, code, message);
 }

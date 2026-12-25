@@ -7,6 +7,7 @@ import {
   unlock,
   type KeyRecord,
 } from "@konspecter/crypto";
+import type { FakeShares } from "./fake-shares";
 
 /**
  * Test double for the Go server: the same routes, revision rules, per-user
@@ -92,8 +93,37 @@ export class FakeServer {
   access: { state: string; until: string | null } = { state: "free", until: null };
   readonly #streams = new Set<ReadableStreamDefaultController<Uint8Array>>();
 
-  /** `encrypted: false` starts without a key: encryption not set up yet. */
-  constructor({ encrypted = true }: { encrypted?: boolean } = {}) {
+  /** Sharing between accounts; null: a server from before it. */
+  readonly #shares: FakeShares | null;
+  readonly #email: string;
+  /** The body of every request that had one, to see what reached the server. */
+  readonly bodies: string[] = [];
+
+  /**
+   * `encrypted: false` starts without a key: encryption not set up yet. One
+   * FakeServer is one account; `shares`, given to several, lets them share.
+   */
+  constructor({
+    encrypted = true,
+    shares = null,
+    email = "ada@example.com",
+  }: { encrypted?: boolean; shares?: FakeShares | null; email?: string } = {}) {
+    this.#email = email;
+    this.#shares = shares;
+    if (email !== "ada@example.com") {
+      this.tokens.clear();
+      const name = email.split("@")[0] ?? "";
+      this.tokens.set(`ksp_${name}`, { id: `user-${name}`, email });
+    }
+    shares?.join(email, {
+      revisionOf: (noteId) => {
+        const note = this.notes.get(noteId);
+        return note && note.deletedAt === null ? note.revision : null;
+      },
+      announce: () => {
+        this.#announce();
+      },
+    });
     this.#ready = encrypted ? this.setUpKey() : Promise.resolve();
   }
 
@@ -111,6 +141,7 @@ export class FakeServer {
     this.#key = null;
     this.notes.clear();
     this.secrets = null;
+    this.#shares?.dropAll(this.#email);
     this.#announce();
   }
 
@@ -122,6 +153,7 @@ export class FakeServer {
     const url = new URL(input);
     const method = init?.method ?? "GET";
     this.requests.push(`${method} ${url.pathname}`);
+    if (typeof init?.body === "string") this.bodies.push(init.body);
     if (this.failWith === "network") throw new TypeError("Failed to fetch");
     if (typeof this.failWith === "number") return json(this.failWith, error("boom", "failure"));
     await this.#ready;
@@ -169,6 +201,7 @@ export class FakeServer {
       (url.pathname === "/api/secrets" && method === "PUT") ||
       url.pathname === "/api/sync" ||
       url.pathname === "/api/events" ||
+      url.pathname.startsWith("/api/shares") ||
       url.pathname.startsWith("/api/notes");
     if (paidRoute && this.access.state === "expired") {
       return json(402, error("subscription_required", "sync needs a subscription"));
@@ -190,6 +223,12 @@ export class FakeServer {
     }
     if (this.syncsSecrets && method === "PUT" && url.pathname === "/api/secrets") {
       return this.#putSecrets(body);
+    }
+    if (this.#shares && url.pathname.startsWith("/api/shares")) {
+      const answer = this.#shares.handle(this.#email, method, url, body);
+      return answer.status === 204
+        ? new Response(null, { status: 204 })
+        : json(answer.status, answer.body);
     }
     if (method === "POST" && url.pathname === "/api/notes") return this.#create(body);
     if (method === "GET" && noteId) {
@@ -299,6 +338,7 @@ export class FakeServer {
     const note = this.notes.get(id);
     const key = this.#key;
     if (!note) return;
+    this.#shares?.dropNote(this.#email, id);
     Object.assign(note, {
       content: "",
       folderName: leftFolder ?? null,
@@ -527,6 +567,7 @@ export class FakeServer {
     const left = await this.#folder(id, body);
     if (left instanceof Response) return left;
     this.deletions.push({ id, leftFolder: left ?? null });
+    this.#shares?.dropNote(this.#email, id);
     Object.assign(note, {
       content: "",
       folderName: left ?? null,
@@ -551,6 +592,7 @@ export class FakeServer {
       more: changed.length === limit,
       key_id: this.#key?.record.keyId ?? null,
       ...(this.syncsSecrets ? { secrets_revision: this.secrets?.revision ?? 0 } : {}),
+      ...(this.#shares ? { shares_revision: this.#shares.revisionFor(this.#email) } : {}),
     });
   }
 }

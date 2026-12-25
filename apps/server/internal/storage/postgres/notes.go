@@ -147,13 +147,13 @@ func checkKey(ctx context.Context, tx pgx.Tx, userID, keyID string) error {
 // account past its quota. Called under the user's row lock (nextChange), so
 // writes that race are counted one after the other.
 func checkQuota(ctx context.Context, tx pgx.Tx, userID, id string, size, defaultQuota int64) error {
-	var storage notes.Storage
+	storage, err := readStorage(ctx, tx, userID, defaultQuota)
+	if err != nil {
+		return err
+	}
 	var before int64
-	err := tx.QueryRow(ctx, `SELECT
-		coalesce((SELECT sum(octet_length(content)) FROM notes WHERE user_id = $1), 0),
-		coalesce((SELECT octet_length(content) FROM notes WHERE user_id = $1 AND id = $2), 0),
-		coalesce((SELECT sync_quota FROM users WHERE id = $1), $3)`,
-		userID, id, defaultQuota).Scan(&storage.Used, &before, &storage.Quota)
+	err = tx.QueryRow(ctx, `SELECT coalesce((SELECT octet_length(content) FROM notes WHERE user_id = $1 AND id = $2), 0)`,
+		userID, id).Scan(&before)
 	if err != nil {
 		return fmt.Errorf("check quota: %w", err)
 	}
@@ -163,12 +163,18 @@ func checkQuota(ctx context.Context, tx pgx.Tx, userID, id string, size, default
 	return nil
 }
 
-// Storage returns how much the user's notes take, and the user's quota:
-// their own, or defaultQuota.
+// Storage returns how much the user's notes take, the plain copies of the
+// shared ones included, and the user's quota: their own, or defaultQuota.
 func (db *DB) Storage(ctx context.Context, userID string, defaultQuota int64) (notes.Storage, error) {
+	return readStorage(ctx, db.pool, userID, defaultQuota)
+}
+
+func readStorage(ctx context.Context, q querier, userID string, defaultQuota int64) (notes.Storage, error) {
 	var storage notes.Storage
-	err := db.pool.QueryRow(ctx, `SELECT
-		coalesce((SELECT sum(octet_length(content)) FROM notes WHERE user_id = users.id), 0),
+	err := q.QueryRow(ctx, `SELECT
+		coalesce((SELECT sum(octet_length(content)) FROM notes WHERE user_id = users.id), 0)
+			+ coalesce((SELECT sum(octet_length(c.markdown)) FROM shared_notes c JOIN shares s ON s.id = c.share_id
+				WHERE s.owner_id = users.id), 0),
 		coalesce(sync_quota, $2)
 		FROM users WHERE id = $1`, userID, defaultQuota).Scan(&storage.Used, &storage.Quota)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -225,8 +231,10 @@ func (db *DB) UpdateNote(ctx context.Context, userID, id, content, keyID string,
 // DeleteNote marks the note deleted if it is still at baseRevision, and
 // clears its content: that frees its space. Its folder goes too, unless the
 // note left with it (its folder was disconnected) under the note's own key.
+// A shared note is no longer shared: its plain copies go with it.
 func (db *DB) DeleteNote(ctx context.Context, userID, id string, baseRevision int64, left notes.LeftFolder) (notes.Note, error) {
-	return db.change(ctx, userID, id, baseRevision, "delete", nil, `
+	unshare := func(tx pgx.Tx) error { return dropNoteFromShares(ctx, tx, userID, id) }
+	return db.change(ctx, userID, id, baseRevision, "delete", unshare, `
 		UPDATE notes SET content = '', revision = revision + 1, updated_at = now(), deleted_at = now(), change_seq = $4,
 			folder = CASE WHEN $5::text <> '' AND key_id = $6 THEN $5 END
 		WHERE user_id = $1 AND id = $2 AND revision = $3 AND deleted_at IS NULL
@@ -235,19 +243,17 @@ func (db *DB) DeleteNote(ctx context.Context, userID, id string, baseRevision in
 
 // change runs a conditional UPDATE. When no row matches, it reports why: the
 // note does not exist, or it changed (or, for a deletion, was already
-// deleted) since baseRevision. check, when given, may refuse the change
-// first, under the user's row lock.
-func (db *DB) change(ctx context.Context, userID, id string, baseRevision int64, operation string, check func(pgx.Tx) error, sql string, extra ...any) (notes.Note, error) {
+// deleted) since baseRevision. before runs first, under the user's row lock:
+// it may refuse the change, and what it writes is undone when no row matches.
+func (db *DB) change(ctx context.Context, userID, id string, baseRevision int64, operation string, before func(pgx.Tx) error, sql string, extra ...any) (notes.Note, error) {
 	var result notes.Note
 	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		seq, err := nextChange(ctx, tx, userID)
 		if err != nil {
 			return err
 		}
-		if check != nil {
-			if err := check(tx); err != nil {
-				return err
-			}
+		if err := before(tx); err != nil {
+			return err
 		}
 		args := append([]any{userID, id, baseRevision, seq}, extra...)
 		n, err := scanNote(tx.QueryRow(ctx, sql, args...))

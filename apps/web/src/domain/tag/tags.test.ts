@@ -2,6 +2,7 @@ import {
   chainLinks,
   parseTagChain,
   parseTags,
+  tagBranch,
   tagGroups,
   tagLabel,
   tagRanges,
@@ -387,5 +388,38 @@ describe("tagRanges", () => {
       "#java#streams",
       "#новые_технологии",
     ]);
+  });
+});
+
+describe("tagBranch", () => {
+  const entry = (name: string, ...chains: [string, string][]) => ({
+    tag: { name },
+    chains: chains.map(([noteId, chain]) => ({ noteId, tags: chain.split("#") })),
+  });
+
+  it("holds every note with the tag, wherever its chains hang", () => {
+    const branch = tagBranch(
+      [
+        entry("dev"),
+        entry("work"),
+        entry("java", ["a", "dev#java"], ["b", "work#java"], ["c", "java"]),
+        entry("streams", ["d", "work#java#streams"], ["x", "go#streams"]),
+      ],
+      "java",
+    );
+    expect([...branch.noteIds].sort()).toEqual(["a", "b", "c"]);
+    expect(branch.children.map((child) => [child.tag.name, child.noteIds])).toEqual([
+      ["streams", ["d"]],
+    ]);
+    expect(branch.count).toBe(4);
+  });
+
+  it("is an empty folder when no note has the tag, and ends in a cycle", () => {
+    expect(tagBranch([], "java")).toMatchObject({ label: "java", count: 0, children: [] });
+    const cycle = tagBranch(
+      [entry("a", ["n1", "java#a"]), entry("java", ["n2", "a#java"], ["n3", "java#a#java"])],
+      "java",
+    );
+    expect(cycle.count).toBe(3);
   });
 });

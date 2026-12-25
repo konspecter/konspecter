@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **Share conspects:** with sync, share one conspect or every conspect with a tag. Right-click it
+  in the sidebar and choose **Share…**, or use the button in Details, and enter the email
+  addresses or account IDs of the people to invite. They read it and see your edits; they cannot
+  change it.
+- **What you share is not end-to-end encrypted:** Konspecter asks first. The server then keeps a
+  readable copy for the people you invite, until you unshare it; everything else stays encrypted.
+  Secret conspects are left out of a shared tag.
+- **A Share section in the sidebar,** above Recent: what you share under **Me**, with **Unshare**
+  in the menu, and what each other person shares with you.
+- **An inbox for invitations** next to the Markdown button: accept an invitation, decline it, or
+  leave it for later.
+- **Your account ID** is in Settings → Sync and in your account's settings on the site, for people
+  who want to share with you.
+
 ## 0.23.0 — 2026-12-14
 
 - **One PIN on every device:** with sync, the Secrets settings (the PIN, the secret tags and

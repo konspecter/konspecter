@@ -23,8 +23,10 @@ import (
 )
 
 // NoteRepository is the storage the API needs for notes, the content key
-// they are encrypted with, and the Secrets settings, encrypted with it too.
+// they are encrypted with, the Secrets settings, encrypted with it too, and
+// what is shared with other people.
 type NoteRepository interface {
+	ShareStore
 	ListNotes(ctx context.Context, userID string) ([]notes.Note, error)
 	GetNote(ctx context.Context, userID, id string) (notes.Note, error)
 	CreateNote(ctx context.Context, userID, id, content, keyID string, defaultQuota int64, folder string) (notes.Note, error)
@@ -71,6 +73,7 @@ type api struct {
 	billing   *billingAPI
 	syncOff   bool
 	quota     int64
+	invites   *windowLimiter
 	hub       *hub
 	heartbeat time.Duration
 }
@@ -116,6 +119,7 @@ func NewHandler(repository NoteRepository, authenticator Authenticator, logger *
 		notes: repository, auth: authenticator, logger: logger,
 		limiter:   newWindowLimiter(authFailuresPerMinute, time.Minute, time.Now),
 		trusted:   options.TrustedProxies,
+		invites:   newWindowLimiter(invitationsPerHour, time.Hour, time.Now),
 		hub:       newHub(),
 		heartbeat: defaultHeartbeat,
 		syncOff:   options.SyncOff,
@@ -155,6 +159,7 @@ func NewHandler(repository NoteRepository, authenticator Authenticator, logger *
 	mux.Handle("GET /api/events", a.withDevice(a.entitledDevice(a.events)))
 	a.registerKeyRoutes(mux)
 	a.registerSecretRoutes(mux)
+	a.registerShareRoutes(mux)
 	a.registerBillingRoutes(mux)
 	mux.Handle("DELETE /api/tokens/current", a.signingOut(a.revokeCurrentToken))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
@@ -248,6 +253,12 @@ func (a *api) changes(w http.ResponseWriter, r *http.Request, device auth.Device
 		a.internalError(w, r, err)
 		return
 	}
+	// The same for what the user shares and is offered.
+	sharesRevision, err := a.notes.SharesRevision(r.Context(), user.ID)
+	if err != nil {
+		a.internalError(w, r, err)
+		return
+	}
 	out := make([]noteJSON, 0, len(changed))
 	for _, n := range changed {
 		out = append(out, toJSON(n))
@@ -258,6 +269,7 @@ func (a *api) changes(w http.ResponseWriter, r *http.Request, device auth.Device
 		"more":             len(changed) == int(limit),
 		"key_id":           nullable(keyID),
 		"secrets_revision": secretsRevision,
+		"shares_revision":  sharesRevision,
 	})
 }
 
@@ -507,11 +519,12 @@ func (a *api) deleteNote(w http.ResponseWriter, r *http.Request, user auth.User)
 			left = notes.LeftFolder{Folder: *body.Folder, KeyID: keyID}
 		}
 	}
+	readers := a.shareReaders(r, user.ID)
 	if _, err := a.notes.DeleteNote(r.Context(), user.ID, id, base, left); err != nil {
 		a.noteError(w, r, err)
 		return
 	}
-	a.hub.publish(user.ID)
+	a.publish(append(readers, user.ID))
 	w.WriteHeader(http.StatusNoContent)
 }
 

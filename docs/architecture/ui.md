@@ -7,10 +7,12 @@ The interface speaks English and Russian ([i18n](i18n.md)). The account site sha
 ## Layout
 
 ```text
-┌─ Sidebar ─────────────┬─ Top bar: ≡ [‹ › search ]  (theme) (mode)           (antenna) ─┐
+┌─ Sidebar ─────────────┬─ Top bar: ≡ [‹ › search ]  (theme) (mode) (inbox)   (antenna) ─┐
 │ ☰      ⚙  ⊞  ✎        ├────────────────────────────────────────────────────────────────┤
 │ › Tags (tree)         │                                                                │
 │ ───────────────────── │   Main content: note list · editor · settings                  │
+│ › Share (once shared) │                                                                │
+│ ───────────────────── │                                                                │
 │ › Recent (last edit)  │                                                                │
 │ ───────────────────── │                                                                │
 │ › Details (note page) │                                                                │
@@ -54,7 +56,7 @@ The interface speaks English and Russian ([i18n](i18n.md)). The account site sha
   context menu (right click, long press, the menu key) is the app's own (`ContextMenu.tsx`,
   `role="menu"`: ↑/↓ between items, Escape closes and gives the focus back), not the
   browser's: a folder or heading offers Open, a note (`data-note-id` on its link) Open and
-  Delete. Open is a click on the row; Delete asks in `ConfirmDialog` like the details' Delete.
+  Delete (and, where the device can share, Share…, see [Sharing](#sharing)). Open is a click on the row; Delete asks in `ConfirmDialog` like the details' Delete.
   The open note is left first (for `/`), and deleted once its editor's last save has settled
   (`savesSettled`), so that save does not bring it back. What is folded is
   remembered per device (`localStorage`, `konspecter.sidebar.folded`); at first everything is
@@ -80,15 +82,15 @@ The interface speaks English and Russian ([i18n](i18n.md)). The account site sha
   Smaller (12px) and quieter (`--color-faint`, still WCAG AA)
   than the rest of the app.
 - **Top bar:** All notes (`/`) right before the search box, always (the list is what the search
-  filters); the search box (centre), the theme toggle and the editor mode button to its
-  right, a sync hint when sync needs attention, and the antenna at the far right. The
+  filters); the search box (centre), the theme toggle, the editor mode button and,
+  where the device can share, the inbox to its right, a sync hint when sync needs attention, and the antenna at the far right. The
   controls are never hidden. Wider than 760px, the search box starts with ‹ and ›: back and
   forward in the app's history (the desktop app has no browser buttons), each disabled when
   there is nowhere to go. The layout follows the router's pushes, replaces and pops to know
   (`hooks/use-history-steps.ts`, `stepHistory`). Wide windows (over 1024px): the search is centred, up to 30rem,
   both sides at least as wide as the controls on the right (plus the macOS window buttons).
   Medium (761–1024px): the search fills the row between the controls, with the same gap on
-  each side. Small (≤760px): the top bar keeps theme, mode, sync and the antenna; the list,
+  each side. Small (≤760px): the top bar keeps theme, mode, the inbox, sync and the antenna; the list,
   the search and the sidebar's controls are in the island.
 - **Desktop (macOS):** the title bar is an overlay; the window buttons sit in the sidebar's
   top bar and both bars are drag regions (`data-tauri-drag-region`). The web inspector is off
@@ -423,6 +425,32 @@ renders `SecretLock` instead of the note session for a secret note until its PIN
 (`NotePage`, per opening). The list masks a secret row's text and cover, `TreeDocument` drops
 its outline, and with _hide in navigation_ the sidebar's tree (`withoutSecrets`), Recent and its
 keys, and the unfiltered list leave secret notes out; search results keep them.
+
+## Sharing
+
+`SharingProvider` ([ADR-036](decisions/ADR-036-sharing.md)) gives the screens what is shared
+(`useSharing`, null unless sync is connected, unlocked and paid where it must be, and the server
+shares) and holds the dialogs, so every place opens the same ones:
+
+- **Share…** in the context menu of a note's or a tag's row (`data-tag`; not for a secret tag) and
+  as a button in Details, which also has a row "Shared: N people, readable by the server".
+  `ShareDialog` takes addresses and account IDs separated by commas, names the ones it cannot take
+  and sends nothing then. For something shared already it lists the people, each invited or
+  accepted, with a × that stops sharing with them. The first invitation asks once more, **Share
+  without encryption?**, with what the server will be able to read; for a tag, how many conspects.
+- **The Share pane** (`SidebarShares.tsx`) stands between the tag tree and Recent once something is
+  shared, and folds like them. Its roots are people (`FolderRoot` with a user icon): **Me** with
+  the account's own shares, whose rows open and have the usual menu and **Unshare**; then each
+  person sharing with the account, by name or address. A shared tag is its folder with the tags
+  below it (`tagBranch`). Rows under other people lead to `/shared/:share/:note`
+  (`TreeLinksContext`); their tags only fold, as the list and the search hold just the account's
+  own notes, and their menu has **Remove**.
+- **The inbox** (`Inbox.tsx`), right after the mode button: the number of invitations, and a dialog
+  with **Accept** and **Decline** for each. A new invitation is asked about once by itself, with
+  **Later** as well, but never over another dialog or a menu, or while a field or an editor has the
+  focus: it waits for the focus to leave.
+- `SharedNotePage` shows the text with the Markdown reader, under a line saying whose it is. The
+  owner's edits appear on the open page.
 
 ## Headings in the tree
 

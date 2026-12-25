@@ -9,6 +9,7 @@ import {
   type SubmitEvent,
 } from "react";
 import { WrongSecretError } from "@konspecter/crypto";
+import { CopyIcon } from "@konspecter/ui/icons";
 import { PasswordInput } from "@konspecter/ui/password-input";
 import { parseConnectLink, type ConnectLink } from "../../domain/sync/connect-link";
 import { usedPercent } from "../../domain/sync/storage";
@@ -95,6 +96,7 @@ function SyncState({ sync, status }: { sync: SyncEngine; status: SyncStatus }) {
         )}
       </p>
       <AccessNote status={status} />
+      {status.account && <AccountId sync={sync} id={status.account.id} />}
       {status.storage && <StorageUse storage={status.storage} />}
       {status.state === "full" && <p className="setting-hint">{t("sync.full")}</p>}
       {errorText !== null && <p className="inline-error">{errorText}</p>}
@@ -117,6 +119,41 @@ function SyncState({ sync, status }: { sync: SyncEngine; status: SyncStatus }) {
         </button>
       </div>
     </>
+  );
+}
+
+/** The account's id, for people who share conspects with it (ADR-036); only where they can. */
+function AccountId({ sync, id }: { sync: SyncEngine; id: string }) {
+  const { available } = useSyncExternalStore(sync.subscribeShares, sync.getShares);
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopied(true);
+    } catch {
+      // No clipboard (a server without HTTPS): the id is there to select.
+    }
+  };
+  if (!available) return null;
+  const label = copied ? t("editor.copied") : t("sync.copyAccountId");
+  return (
+    <div className="account-id">
+      <p className="setting-hint">
+        {t("sync.accountId")}: <code>{id}</code>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={label}
+          title={label}
+          onClick={() => {
+            void copy();
+          }}
+        >
+          <CopyIcon />
+        </button>
+      </p>
+      <p className="setting-hint">{t("sync.accountIdHint")}</p>
+    </div>
   );
 }
 

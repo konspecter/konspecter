@@ -25,6 +25,7 @@ import (
 
 // fakeRepository mirrors the PostgreSQL repository's rules in memory.
 type fakeRepository struct {
+	*fakeShares
 	mu      sync.Mutex
 	notes   map[string]notes.Note // key: userID + "/" + id
 	seq     map[string]int64      // key → change sequence of its last change
@@ -42,7 +43,7 @@ const testKeyID = "k1"
 func newFakeRepository() *fakeRepository {
 	f := &fakeRepository{
 		notes: map[string]notes.Note{}, seq: map[string]int64{}, keys: map[string]keys.Key{},
-		secrets: map[string]secrets.Settings{},
+		secrets: map[string]secrets.Settings{}, fakeShares: newFakeShares(),
 	}
 	for _, user := range []string{"user-ada", "user-bob"} {
 		f.keys[user] = keys.Key{ID: testKeyID, KDF: keys.KDF, Iterations: 600_000, UpdatedAt: time.Now()}

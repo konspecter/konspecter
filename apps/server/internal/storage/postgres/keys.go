@@ -100,7 +100,7 @@ func (db *DB) PutKey(ctx context.Context, userID string, key keys.Key, base *tim
 
 // DeleteKey resets encryption: it deletes the user's key and every note
 // (encrypted with it, unreadable without it) with their change log, and the
-// Secrets settings, encrypted with it too.
+// Secrets settings, encrypted with it too. What was shared is no longer.
 // Deleting when there is no key is not an error.
 func (db *DB) DeleteKey(ctx context.Context, userID string) error {
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
@@ -112,7 +112,11 @@ func (db *DB) DeleteKey(ctx context.Context, userID string) error {
 				return fmt.Errorf("reset encryption: %w", err)
 			}
 		}
-		return nil
+		readers, err := dropShares(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		return moveShares(ctx, tx, append(readers, userID))
 	})
 }
 

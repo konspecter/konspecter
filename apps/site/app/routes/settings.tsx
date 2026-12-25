@@ -63,7 +63,7 @@ function signInAgainOn401(request: Request, result: ApiResult<unknown>): void {
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
-  requireUser(request, context);
+  const { id } = requireUser(request, context);
   const { locale } = readPreferences(request);
   const [account, devices, billing, plans, keys, secrets] = await Promise.all([
     callApi(request, "/api/account"),
@@ -80,7 +80,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const parsedDevices = parseDevices(devices.data);
   const now = Date.now();
   return {
-    account: parsed,
+    account: { id, ...parsed },
     devices: parsedDevices,
     devicesFailed: devices.error !== null,
     // Whether a device synced its Secrets settings, to reset their PIN.
@@ -295,6 +295,7 @@ export default function Settings() {
             email: <strong className="auth-email">{account.email}</strong>,
           })}
         </p>
+        <AccountId id={account.id} />
       </header>
       <SectionNav billing={billing} devices={connected ? connected.length : null} />
       <div className="settings-body">
@@ -699,5 +700,27 @@ function DangerSubmit({ children }: { children: string }) {
     >
       {busy ? t("auth.working") : children}
     </button>
+  );
+}
+
+/** The account's id, which others can share conspects with (ADR-036), and a button to copy it. */
+function AccountId({ id }: { id: string }) {
+  const { t } = useT();
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopied(true);
+    } catch {
+      // No clipboard (a site without HTTPS): the id is there to select.
+    }
+  };
+  return (
+    <p className="settings-account-id">
+      {t("settings.accountId")} <code>{id}</code>{" "}
+      <button type="button" className="button" onClick={() => void copy()}>
+        {copied ? t("encryption.copied") : t("encryption.copy")}
+      </button>
+    </p>
   );
 }

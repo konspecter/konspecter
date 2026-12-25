@@ -10,9 +10,11 @@ import {
   type ReadingState,
 } from "../../domain/reading/reading";
 import type { SearchQuery } from "../../domain/search/query";
+import { parseSharedNote, type SharedNote } from "../../domain/share/shares";
 import { parseSettings, type Settings } from "../../domain/settings/settings";
 import {
   isPending,
+  isSettled,
   parseSyncEntry,
   type RemoteNote,
   type SyncBlock,
@@ -39,8 +41,9 @@ const DEFAULT_DATABASE_NAME = "konspecter";
  * 4: adds reading positions (`reading`).
  * 5: adds sync bookkeeping (`sync`).
  * 6: adds the desktop folder's links to synced notes (`links`).
+ * 7: adds the notes other people share with the account (`shared`).
  */
-const DATABASE_VERSION = 6;
+const DATABASE_VERSION = 7;
 
 export type StoreChange = { readonly noteId: string; readonly source: "local" | "remote" };
 
@@ -202,6 +205,20 @@ export class NoteStore implements NoteRepository {
 
   async syncEntry(noteId: string): Promise<SyncEntry | null> {
     return readEntry(this.#db.get("sync", noteId));
+  }
+
+  /**
+   * A note as the server has it, with its revision; null while a change of it
+   * waits (read together, so the text is that revision's).
+   */
+  async syncedNote(noteId: string): Promise<{ markdown: string; revision: number } | null> {
+    const tx = this.#db.transaction(["notes", "sync"]);
+    const [stored, entry] = await Promise.all([
+      tx.objectStore("notes").get(noteId),
+      readEntry(tx.objectStore("sync").get(noteId)),
+    ]);
+    if (stored === undefined || entry === null || !isSettled(entry)) return null;
+    return { markdown: parseNote(stored).markdown, revision: entry.baseRevision };
   }
 
   /**
@@ -588,6 +605,32 @@ export class NoteStore implements NoteRepository {
     for (const id of ids) search?.remove(id);
   }
 
+  // --- Notes shared with this account (ADR-036) ---------------------------
+
+  async sharedNotes(): Promise<SharedNote[]> {
+    return (await this.#db.getAll("shared")).flatMap((value) => parseSharedNote(value) ?? []);
+  }
+
+  async sharedNote(shareId: string, noteId: string): Promise<SharedNote | null> {
+    return parseSharedNote(await this.#db.get("shared", `${shareId}/${noteId}`));
+  }
+
+  async saveSharedNote(note: SharedNote): Promise<void> {
+    await this.#db.put("shared", note, `${note.shareId}/${note.noteId}`);
+  }
+
+  /** Forgets every shared note `keep` refuses, unreadable records too. */
+  async dropSharedNotes(keep: (note: SharedNote) => boolean = () => false): Promise<void> {
+    const tx = this.#db.transaction("shared", "readwrite");
+    let cursor = await tx.store.openCursor();
+    while (cursor) {
+      const note = parseSharedNote(cursor.value);
+      if (!note || !keep(note)) await cursor.delete();
+      cursor = await cursor.continue();
+    }
+    await tx.done;
+  }
+
   // --- Desktop folder links (folder/folder-sync.ts validates them) --------
 
   folderLinks(): Promise<unknown[]> {
@@ -676,6 +719,9 @@ export async function openNoteStore(name: string = DEFAULT_DATABASE_NAME): Promi
       }
       if (oldVersion < 6) {
         database.createObjectStore("links");
+      }
+      if (oldVersion < 7) {
+        database.createObjectStore("shared");
       }
     },
     // Another tab wants a newer schema: let it upgrade instead of waiting forever.

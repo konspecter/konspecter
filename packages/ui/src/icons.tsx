@@ -277,6 +277,36 @@ export function ExternalIcon() {
   );
 }
 
+/** A person: whose the shared conspects are. */
+export function UserIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="8.5" r="3.8" />
+      <path d="M4.8 19.5c.6-3.6 3.5-5.6 7.2-5.6s6.6 2 7.2 5.6" />
+    </Icon>
+  );
+}
+
+/** A person and a plus: share with someone. */
+export function ShareIcon() {
+  return (
+    <Icon>
+      <circle cx="10" cy="8.5" r="3.8" />
+      <path d="M3.5 19.5c.6-3.6 3-5.6 6.5-5.6 1.6 0 3 .4 4 1.2M18 14v6M15 17h6" />
+    </Icon>
+  );
+}
+
+/** A tray with a slot: invitations. */
+export function InboxIcon() {
+  return (
+    <Icon>
+      <path d="M3.5 13.5l2.6-7.3a2 2 0 0 1 1.9-1.3h8a2 2 0 0 1 1.9 1.3l2.6 7.3v4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
+      <path d="M3.5 13.5h4.7l1.3 2.4h5l1.3-2.4h4.7" />
+    </Icon>
+  );
+}
+
 /** Two sheets, one over the other: copy. */
 export function CopyIcon() {
   return (

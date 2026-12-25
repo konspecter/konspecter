@@ -101,10 +101,11 @@ func (a *api) putKey(w http.ResponseWriter, r *http.Request, user auth.User) {
 // deleteKey resets encryption: the key and every note on the server go.
 // The devices keep their notes and upload them again under the next key.
 func (a *api) deleteKey(w http.ResponseWriter, r *http.Request, user auth.User) {
+	readers := a.shareReaders(r, user.ID)
 	if err := a.notes.DeleteKey(r.Context(), user.ID); err != nil {
 		a.internalError(w, r, err)
 		return
 	}
-	a.hub.publish(user.ID)
+	a.publish(append(readers, user.ID))
 	w.WriteHeader(http.StatusNoContent)
 }

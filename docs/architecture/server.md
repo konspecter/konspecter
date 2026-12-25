@@ -23,6 +23,7 @@ apps/server/
 ├── internal/notes/         Note, ids, the encrypted envelope (ParseEnvelope), errors
 ├── internal/keys/          an account's wrapped content key and its validation
 ├── internal/secrets/       an account's Secrets settings, encrypted (ADR-035)
+├── internal/shares/        what accounts share: people, titles, copies, their limits (ADR-036)
 ├── internal/auth/          User, Device, Session; API tokens and bearer header parsing
 ├── internal/accounts/      passwords (argon2id), email codes, reset tokens, identities, names
 ├── internal/devices/       device codes and user codes (RFC 8628), connect codes, app descriptions
@@ -36,8 +37,8 @@ apps/server/
 └── migrations/             ordered SQL files, embedded into the binary
 ```
 
-`httpapi` defines the interfaces it consumes: `NoteRepository` (notes, keys and the Secrets
-settings),
+`httpapi` defines the interfaces it consumes: `NoteRepository` (notes, keys, the Secrets
+settings and shares),
 `Authenticator` (bearer tokens to devices), `AccountStore`, `DeviceStore`, `EntitlementStore`
 and `Mailer`. The PostgreSQL `DB` satisfies all the storage ones, and handler tests use
 in-memory fakes.
@@ -60,6 +61,10 @@ in-memory fakes.
 | `sync_changes`          | the change log: `(user_id, seq)`, `note_id`, `revision`, `operation`                                     |
 | `entitlements`          | paid sync: whether each account may sync, and until when                                                 |
 | `secret_settings`       | the Secrets settings (envelope): `user_id`, `content`, `revision`, `pin_reset_at`, `updated_at`          |
+| `shares`                | what an account shares: `id`, `owner_id`, `note_id` or `tag`, `title`, `created_at`                      |
+| `share_people`          | whom with: `share_id`, `email` or `user_id`, `accepted_at`                                               |
+| `shared_notes`          | the readable copies: `share_id`, `note_id`, `markdown`, `source_revision`, `updated_at`                  |
+| `share_revisions`       | `user_id`, `revision`: moves with anything the account shares or is offered                              |
 
 `users` also keeps `locale`, the language of its emails, and `sync_quota`: a storage quota
 of the account's own (null: the server's `KONSPECTER_SYNC_QUOTA`).
@@ -73,12 +78,12 @@ as a SHA-256 hash only.
 - **Deletion is soft:** `deleted_at` is set and the content is cleared (no client reads a
   deleted note's text, and deleting frees the account's storage).
 - **Storage quota:** what an account stores is the size of its envelopes
-  (`octet_length(content)`), summed when needed rather than kept as a counter. A create or
+  (`octet_length(content)`) and of the readable copies it shares, summed when needed rather than kept as a counter. A create or
   update that grows the account past its quota is refused (`507 quota_exceeded`), checked
   under the user's row lock with the change sequence, so racing writes are counted one after
   the other. A write that does not grow (an edit that shrinks, a deletion) always goes
   through, even over a quota lowered below the usage (`notes.Storage.Allows`).
-- **The server cannot read a note.** It checks the envelope's shape and that it names the
+- **The server cannot read a note** (only the copies of what is shared). It checks the envelope's shape and that it names the
   account's current key, in the same transaction as the write.
 - Migrations run in file order, each in a transaction under a table lock (safe with several
   instances), and are recorded in `schema_migrations`. `serve` migrates on start.
@@ -122,7 +127,7 @@ may not contain unknown fields. Errors look like `{"error": {"code": "…", "mes
 | `PUT /api/notes/{id}`        | `{content, base_revision, folder?}` | 200 note (restores a deleted note at its revision)                                                                  | 404, 409 `revision_conflict`, 409 key (\*), 507 `quota_exceeded`            |
 | `GET /api/quota`             | (no auth)                           | 200 `{quota}`: the server's quota in bytes, for the terms                                                           |                                                                             |
 | `DELETE /api/notes/{id}`     | `?base_revision=N`, `{folder?}`     | 204                                                                                                                 | 404, 409 `revision_conflict`                                                |
-| `GET /api/sync`              | `?since=cursor&limit=1..500`        | 200 `{notes, cursor, more, key_id, secrets_revision}` (tombstones included)                                         | 400                                                                         |
+| `GET /api/sync`              | `?since=cursor&limit=1..500`        | 200 `{notes, cursor, more, key_id, secrets_revision, shares_revision}` (tombstones included)                        | 400                                                                         |
 | `GET /api/events`            |                                     | 200 `text/event-stream` (see below)                                                                                 | 401, 429 `too_many_streams`, 503                                            |
 | `DELETE /api/tokens/current` |                                     | 204 (this device signs out and leaves the account's list; also a device asked to wipe itself, which so says it has) | 401                                                                         |
 
@@ -175,6 +180,28 @@ device has sent any. A `PUT` applies only at `base_revision` (0 to make the firs
 `pin_reset_at` and moves the revision: the devices take the record without its PIN, and the
 next `PUT` clears the mark. Every change is a change event, and `secrets_revision` in
 `/api/sync` tells a device whether to fetch it.
+
+### Sharing (bearer token, synced)
+
+| Method & path                                   | Body                                                 | Success                                              | Errors                                                                                                                                               |
+| ----------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/shares`                               |                                                      | 200 `{revision, mine, received}`, without texts      |                                                                                                                                                      |
+| `POST /api/shares`                              | `{note_id, title, people}` or `{tag, title, people}` | 201 `{id}`; adds the people to a share there already | 400 `invalid_people` or `unknown_people` (with a `people` list), 400 `too_many_people`, 404 `not_found` (the note is not synced), 429 `rate_limited` |
+| `DELETE /api/shares/{id}`                       |                                                      | 204, the copies deleted                              | 404                                                                                                                                                  |
+| `DELETE /api/shares/{id}/people/{person}`       |                                                      | 204; the last person's removal ends the share        | 404                                                                                                                                                  |
+| `PUT /api/shares/{id}/notes/{note}`             | `{markdown, revision}`                               | 204                                                  | 400 `invalid_content`, 404, 409 `stale_copy`, 413, 507 `quota_exceeded`                                                                              |
+| `DELETE /api/shares/{id}/notes/{note}?revision` |                                                      | 204, the copy withdrawn                              | 404, 409 `stale_copy`                                                                                                                                |
+| `GET /api/shares/{id}/notes/{note}`             |                                                      | 200 `{markdown, revision}`, to people who accepted   | 404                                                                                                                                                  |
+| `POST /api/shares/{id}/accept`, `…/decline`     |                                                      | 204; declining also leaves a share accepted before   | 404                                                                                                                                                  |
+
+An account shares a note or a tag with people it names by address or account ID
+([ADR-036](decisions/ADR-036-sharing.md)). The owner's app uploads the readable copies and
+withdraws them, each at the note's current revision, or `409 stale_copy`. Only the owner changes a
+share and only people who accepted read it; to everyone else it does not exist (`404`). An address
+without an account is accepted like any other. Every change moves `shares_revision` (in
+`/api/sync`) of the owner and of the people concerned, and is a change event for each of them.
+Transactions lock the owner's row first and the revisions last, in id order, so accounts sharing
+with each other never deadlock.
 
 ### Sign-in (the site; session cookie, `Origin` checked)
 
@@ -251,8 +278,8 @@ data: {}
 
 ```
 
-`changes` is sent on connect, after each committed change of the user's notes, and after a
-key is set up, re-wrapped or reset; bursts may coalesce into one. `: ping` is a heartbeat
+`changes` is sent on connect, after each committed change of the user's notes or of what is shared with
+or by them, and after a key is set up, re-wrapped or reset; bursts may coalesce into one. `: ping` is a heartbeat
 comment every 25 s.
 
 - **In-process hub:** each stream has a one-slot buffer; handlers publish after the

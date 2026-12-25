@@ -233,9 +233,10 @@ e2e:
     - curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" | tar -xz -C /usr/local
     - export PATH="/usr/local/go/bin:$PATH"
     - pnpm --filter @konspecter/e2e exec playwright install --with-deps chromium
-    # Start the server and create a test account.
+    # Start the server and create the test accounts.
     - cd apps/server && go build -o bin/server ./cmd/server
     - export KONSPECTER_E2E_TOKEN="$(./bin/server create-user -email e2e@example.com | awk '/^token/{print $2}')"
+    - export KONSPECTER_E2E_FRIEND_TOKEN="$(./bin/server create-user -email friend@example.com | awk '/^token/{print $2}')"
     - (./bin/server serve > server.log 2>&1 &)
     - cd "$CI_PROJECT_DIR"
     - (pnpm dev:site > site.log 2>&1 &)

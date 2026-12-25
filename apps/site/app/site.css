@@ -1700,6 +1700,21 @@ main {
   line-height: 1.55;
 }
 
+.settings-account-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  margin: 0.5rem 0 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.settings-account-id code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 .settings-section {
   margin-top: 2.25rem;
   padding-top: 1.75rem;

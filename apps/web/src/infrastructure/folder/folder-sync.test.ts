@@ -2,6 +2,7 @@ import { createNote, updateNote } from "../../domain/note/note";
 import { openNoteStore, type NoteStore } from "../storage/note-store";
 import { mustGet } from "../storage/test-utils";
 import { FakeServer, TEST_PASSPHRASE } from "../sync/fake-server";
+import { FakeShares } from "../sync/fake-shares";
 import { SyncEngine, type Scheduler } from "../sync/sync-engine";
 import { FakeFolder } from "./fake-folder";
 import { FolderLibrary } from "./folder-library";
@@ -826,5 +827,58 @@ describe("plainPath", () => {
     expect(plainPath("\\\\?\\UNC\\server\\share\\Notes")).toBe("\\\\server\\share\\Notes");
     expect(plainPath("C:\\Users\\ada\\Konspecter")).toBe("C:\\Users\\ada\\Konspecter");
     expect(plainPath(HOME)).toBe(HOME);
+  });
+
+  it("shares files by their notes' ids and never as files (ADR-036)", async () => {
+    const shares = new FakeShares();
+    const ada = await desktop(new FakeServer({ shares }));
+    ada.folder.edit("java.md", "Lists #java");
+    ada.folder.edit("diary.md", "A private thought");
+    await ada.files.refresh();
+    await connected(ada.engine);
+    const bobServer = new FakeServer({ shares, email: "bob@example.com" });
+    const bob = await desktop(bobServer);
+    await bob.engine.connect({ ...config, token: "ksp_bob" });
+    await bob.engine.unlock(TEST_PASSPHRASE);
+
+    const noteId = ada.engine.serverNoteId("home/java.md") ?? "";
+    expect(ada.engine.localNoteId(noteId)).toBe("home/java.md");
+    expect(ada.engine.serverNoteId("home/none.md")).toBeNull();
+    await ada.engine.share({ tag: "java", title: "#java", people: ["bob@example.com"] });
+    expect(shares.readable).toEqual({ [noteId]: "Lists #java" });
+
+    await bob.engine.syncNow();
+    const [invitation] = bob.engine.getShares().index.received;
+    await bob.engine.answerShare(invitation?.id ?? "", true);
+    expect(await bob.engine.sharedNotes()).toMatchObject([{ noteId, markdown: "Lists #java" }]);
+    expect([...bob.folder.files.keys()]).toEqual([]);
+
+    await editOutside(ada, "java.md", "Lists and sets #java");
+    await ada.engine.syncNow();
+    expect(shares.readable).toEqual({ [noteId]: "Lists and sets #java" });
+  });
+
+  it("keeps the copies of a folder that is not there now", async () => {
+    const shares = new FakeShares();
+    const server = new FakeServer({ shares });
+    const work = { id: "work", path: "/Volumes/Work", folder: new FakeFolder() };
+    const d = await desktop(server, { more: [work] });
+    work.folder.edit("plan.md", "Plan #java");
+    const all = await desktop(server, { folder: d.folder, db: d.db, more: [work] });
+    await connected(all.engine);
+    await all.engine.share({ tag: "java", title: "#java", people: ["bob@example.com"] });
+    expect(Object.values(shares.readable)).toEqual(["Plan #java"]);
+
+    const unmounted = await desktop(server, {
+      folder: d.folder,
+      db: d.db,
+      more: [{ ...work, available: false }],
+    });
+    await unmounted.engine.start();
+    await unmounted.engine.syncNow();
+
+    expect(unmounted.engine.getStatus().state).toBe("idle");
+    expect(Object.values(shares.readable)).toEqual(["Plan #java"]);
+    unmounted.engine.stop();
   });
 });

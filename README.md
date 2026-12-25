@@ -289,11 +289,34 @@ system, pages and the sidebar change at once.
 
 Konspecter can synchronize your library through a Konspecter Sync Server. Sync is **optional**: your local library does not depend on it.
 
-Conspects are end-to-end encrypted before they leave your device. When the same conspect changes on two devices, the later edit wins, and an edit always beats a deletion, so one conspect stays one conspect. See [Sync](docs/architecture/sync.md) for the details.
+Conspects are end-to-end encrypted before they leave your device; only what you choose to [share](#sharing) is readable on the server. When the same conspect changes on two devices, the later edit wins, and an edit always beats a deletion, so one conspect stays one conspect. See [Sync](docs/architecture/sync.md) for the details.
 
 Each account has a storage quota on the server (512 MB unless the server sets another; the site's terms state it). Settings → Sync shows how full it is, in percent. When it is full, changes that need more room wait on your device until you delete conspects you no longer need; nothing is lost, and everything else keeps syncing.
 
 Your account's settings on the site list the devices that sync with it. **Disconnect** stops a device syncing; it keeps its conspects. **Disconnect and wipe** is for a device you no longer have, or one that is lost or given away. It asks first. The device stops syncing at once, and the next time it goes online it erases the conspects it holds. On a computer, the Markdown files sync covers are deleted for good, not moved to the trash; other files in the folder stay. Changes it had not synced are lost; your account and your other devices keep every conspect. Until the device has wiped itself, the site lists it as waiting; **Remove from list** drops one that will never come online again (it is then no longer wiped). The next time the app starts, it says it was wiped.
+
+### Sharing
+
+Share one conspect, or every conspect with a tag, with other people who sync with the same
+server. Right-click a conspect or a tag in the sidebar (press and hold it on a touch screen) and
+choose **Share…**, or use the Share button in a conspect's details. Enter the email addresses or
+account IDs of the people to invite, separated by commas; an account's ID is in Settings → Sync.
+They read what you share and see your edits as they sync. They cannot change it.
+
+**What you share is not end-to-end encrypted.** Konspecter asks before the first invitation: the
+server then keeps a readable copy for the people you invite, until you unshare it. Everything
+else stays encrypted. A shared tag also covers the conspects that get it later. Secret conspects
+are left out of it.
+
+Once something is shared, the sidebar has a **Share** section above Recent. Under **Me** is
+everything you share, with **Unshare** in its menu; to stop sharing with one person, open
+**Share…** again. Below is a folder for each person who shares with you.
+
+An invitation appears in the app of the person you invite: **Accept** it, **Decline** it, or
+answer **Later** from the inbox next to the Markdown button. No email is sent, so tell them to
+look. What others share with you is only in the **Share** section, not in your lists or search,
+and **Remove** in its menu takes it off your devices. Unsharing cannot take back what people have
+already read or copied.
 
 ### Self-hosting
 

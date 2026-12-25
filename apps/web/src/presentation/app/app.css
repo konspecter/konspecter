@@ -267,6 +267,8 @@ mark {
   grid-template:
     "tags" minmax(0, max-content)
     "." 0fr
+    "share" minmax(0, max-content)
+    "." 0fr
     "recent" minmax(0, max-content)
     "." 1fr
     "details" minmax(0, max-content)
@@ -277,7 +279,16 @@ mark {
 }
 
 .sidebar-panes[data-recent="folded"] {
-  grid-template-rows: minmax(0, max-content) 1fr minmax(0, max-content) 0fr minmax(0, max-content);
+  grid-template-rows:
+    minmax(0, max-content) 0fr minmax(0, max-content) 1fr minmax(0, max-content)
+    0fr minmax(0, max-content);
+}
+
+/* The Share pane folded too (or not there): both drop down to the details. */
+.sidebar-panes[data-recent="folded"][data-share="folded"] {
+  grid-template-rows:
+    minmax(0, max-content) 1fr minmax(0, max-content) 0fr minmax(0, max-content)
+    0fr minmax(0, max-content);
 }
 
 .sidebar-pane {
@@ -295,6 +306,10 @@ mark {
   padding-top: 4px;
 }
 
+.share-pane {
+  grid-area: share;
+}
+
 .recent-pane {
   grid-area: recent;
 }
@@ -303,6 +318,7 @@ mark {
   grid-area: details;
 }
 
+.share-pane,
 .recent-pane,
 .details-pane {
   border-top: 1px solid var(--color-border);
@@ -1369,6 +1385,27 @@ kbd {
   background: none;
   font: inherit;
   font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* A tag shared by someone else: its name folds it, as it has no list to open. */
+button.tree-label:not(.tree-root) {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Something shared whose text is not on this device. */
+.tree-missing {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }
@@ -3294,4 +3331,122 @@ kbd {
 /* A PIN saved without sync: nothing can restore it. */
 .secret-pin-warning {
   color: var(--color-danger);
+}
+
+/* --- Sharing (ADR-036) ---------------------------------------------------- */
+
+/* The invitations' number, on the corner of the inbox. */
+.inbox-button {
+  position: relative;
+}
+
+.inbox-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  box-sizing: border-box;
+  min-width: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--color-danger);
+  color: var(--color-raised);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.inbox-list,
+.share-people {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inbox-list {
+  gap: 1rem;
+}
+
+.inbox-list p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.inbox-from {
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.inbox-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.share-people li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.share-people .icon {
+  flex-shrink: 0;
+}
+
+.share-person {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.share-state {
+  flex-shrink: 0;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.shared-by {
+  margin: 0 0 12px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.shared-title {
+  margin: 0 0 16px;
+  overflow-wrap: anywhere;
+}
+
+.account-id code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* In the line, after the id: no taller than it, whatever its size for fingers. */
+.account-id .icon-button {
+  margin-block: -10px;
+  vertical-align: middle;
+}
+
+@media (max-width: 760px) {
+  /* The top strip's icons are small: the number sits beside the inbox, not on it. */
+  .inbox-count {
+    top: -5px;
+    right: -3px;
+  }
+
+  /* Three answers in one row. */
+  .invitation .dialog-actions {
+    gap: 0.5rem;
+  }
+
+  .invitation .dialog-actions .button {
+    flex: 1;
+    min-width: 0;
+    padding-inline: 0.5rem;
+  }
 }

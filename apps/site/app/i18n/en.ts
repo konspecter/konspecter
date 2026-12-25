@@ -61,7 +61,7 @@ export const en = {
     "Your computer, phone and browser can share the same conspects: sync them your own way, with a cloud drive, export and import, or a server of your own.",
   "home.feature.private.title": "Private and yours",
   "home.feature.private.text":
-    "Conspects are locked with a passphrase only you know before they leave your device: nobody else can read them, not even the server that keeps them. And each one is an ordinary text file you can open anywhere.",
+    "Conspects are locked with a passphrase only you know before they leave your device: nobody else can read them, not even the server that keeps them, except those you choose to share. And each one is an ordinary text file you can open anywhere.",
   "home.feature.private.textNone":
     "Konspecter sends your conspects nowhere: they are ordinary text files that go only where you put them and open anywhere.",
   "home.markdown.title": "Konspecter speaks Markdown",
@@ -89,7 +89,7 @@ export const en = {
   "home.sync.own.guide": "Self-hosting guide",
   "home.sync.service.title": "Konspecter sync",
   "home.sync.service.text":
-    "Connect your computer, phone and browser to one account by scanning a QR code, and a conspect written on one shows up on the others. Conspects are locked with a passphrase only you know before they leave your device: not even the server can read them.",
+    "Connect your computer, phone and browser to one account by scanning a QR code, and a conspect written on one shows up on the others. Conspects are locked with a passphrase only you know before they leave your device: not even the server can read them, except those you choose to share.",
   "home.sync.every": "every {period}",
   "home.sync.for": "for {period}",
   "home.sync.cancel": "Cancel any time.",
@@ -229,6 +229,7 @@ export const en = {
   "settings.title": "Settings",
   "settings.lead": "You are signed in as {email}.",
   "settings.leadNamed": "Hello, {name}. You are signed in as {email}.",
+  "settings.accountId": "Your account ID, for people who want to share conspects with you:",
   "settings.sections": "Settings sections",
   "settings.status.trialing": "Trial until {date}",
   "settings.status.granted": "Free until {date}",
@@ -314,7 +315,7 @@ export const en = {
 
   "encryption.title": "Encryption",
   "encryption.lead":
-    "Conspects are encrypted on your devices before they are synced, with a key only your passphrase opens. The server stores ciphertext it cannot read.",
+    "Conspects are encrypted on your devices before they are synced, with a key only your passphrase opens. The server stores ciphertext it cannot read. The exception is what you share: the server keeps a readable copy of it until you unshare it.",
   "encryption.loading": "Checking encryption…",
   "encryption.needsScript": "Encryption settings run in your browser and need JavaScript.",
   "encryption.offLead":

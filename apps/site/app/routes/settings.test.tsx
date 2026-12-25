@@ -75,7 +75,12 @@ describe("settings", () => {
       "GET /api/devices": () => Response.json({ devices: [device] }),
     });
     const loaded = await settingsLoader(args(new Request("http://site.test/settings")));
-    expect(loaded.account).toEqual({ email: "ann@example.com", name: "Ann", recentSignIn: true });
+    expect(loaded.account).toEqual({
+      id: "u1",
+      email: "ann@example.com",
+      name: "Ann",
+      recentSignIn: true,
+    });
     expect(loaded.devices.map((d) => d.name)).toEqual(["Firefox on Linux"]);
     expect(loaded.devicesFailed).toBe(false);
   });
@@ -242,7 +247,7 @@ describe("settings", () => {
             path: "settings",
             Component: Settings as never,
             loader: () => ({
-              account: { email: "ann@example.com", ...account },
+              account: { id: "u1", email: "ann@example.com", ...account },
               devices,
               devicesFailed: false,
               syncing,
@@ -444,6 +449,15 @@ describe("settings", () => {
     expect(screen.queryByText(/could not be loaded/)).toBeNull();
     expect(screen.queryByText(/Sync is not active/)).toBeNull();
     expect(screen.getByRole("button", { name: "Show QR code" })).toBeEnabled();
+  });
+
+  it("gives the account's ID, for people who share conspects with it", async () => {
+    const user = userEvent.setup();
+    renderSettings({ name: "Ann", recentSignIn: true }, []);
+    expect(await screen.findByText("u1")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe("u1");
   });
 
   it("asks to sign in again before deleting after an old sign-in", async () => {

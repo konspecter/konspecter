@@ -1,8 +1,10 @@
 import type { NoteChange } from "../../application/notes/note-repository";
 import type { Note } from "../../domain/note/note";
+import type { SharedNote } from "../../domain/share/shares";
 import type { Resolution } from "../../domain/sync/conflicts";
 import {
   isPending,
+  isSettled,
   parseSyncBlock,
   type RemoteNote,
   type SyncBlock,
@@ -431,6 +433,46 @@ export class FolderSync implements SyncStore {
     return folder === null
       ? { id: noteId, markdown: file.markdown }
       : { id: noteId, markdown: file.markdown, folder };
+  }
+
+  /** The file as the server has the note, with its revision; null while a change of it waits. */
+  syncedNote(noteId: string): Promise<{ markdown: string; revision: number } | null> {
+    return this.#serial(async () => {
+      const link = this.#links.get(noteId);
+      if (!link || link.path === null || this.#dormant(link)) return null;
+      const file = await this.#files.get(link.path);
+      const entry = await this.#entry(link);
+      if (!file || !isSettled(entry) || (await this.#hashOf(file)) !== link.syncedHash) return null;
+      return { markdown: file.markdown, revision: entry.baseRevision };
+    });
+  }
+
+  /** The file of a synced note, as its id in the library; null when it is not here. */
+  localId(noteId: string): string | null {
+    return this.#links.get(noteId)?.path ?? null;
+  }
+
+  /** The synced note a file of the library is; null for a file not linked yet. */
+  serverId(localId: string): string | null {
+    return this.#byPath.get(localId) ?? null;
+  }
+
+  // Notes shared with the account are never files: they are kept in the database.
+
+  sharedNotes(): Promise<SharedNote[]> {
+    return this.#db.sharedNotes();
+  }
+
+  sharedNote(shareId: string, noteId: string): Promise<SharedNote | null> {
+    return this.#db.sharedNote(shareId, noteId);
+  }
+
+  saveSharedNote(note: SharedNote): Promise<void> {
+    return this.#db.saveSharedNote(note);
+  }
+
+  dropSharedNotes(keep?: (note: SharedNote) => boolean): Promise<void> {
+    return this.#db.dropSharedNotes(keep);
   }
 
   onChange(listener: (change: StoreChange) => void): () => void {

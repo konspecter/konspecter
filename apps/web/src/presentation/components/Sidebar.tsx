@@ -41,6 +41,8 @@ import { FolderActionDialog, folderMenuItems, type FolderAction } from "./Folder
 import type { NewNoteState } from "./new-note";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
+import { shareTitle, useSharing } from "./share-context";
+import { hasShares, SidebarShares } from "./SidebarShares";
 import { summaryTitle } from "./note-title";
 import { FolderRoot, TagTreeView, TreeDocument } from "./TagTreeView";
 import { useFold, type FoldEdge } from "../hooks/use-fold";
@@ -61,6 +63,8 @@ type SidebarProps = {
   open: boolean;
   /** The note open in the main area, if any. */
   currentNoteId: string | null;
+  /** The note shared by someone else open there, if any: `<share id>/<note id>`. */
+  currentSharedId?: string | null;
   /** The tag the note list is filtered by, if any. */
   activeTag: string | null;
   /** What a new note starts with (the filter's tag), if anything. */
@@ -77,9 +81,9 @@ type SidebarProps = {
 
 /**
  * The rows of the panes: the folders' roots (several folders), the tag
- * folders and notes of the tree, then the recent notes.
+ * folders and notes of the tree, what is shared, then the recent notes.
  */
-export const SIDEBAR_ROWS = "button.tree-root, a.tree-label, a.tree-document, a.recent-link";
+export const SIDEBAR_ROWS = ".tree-row > .tree-label:is(a, button), .tree-document, .recent-link";
 
 /** What ↑/↓ move between: the panes' headers and their rows. */
 const MOVE_TARGETS = `.pane-toggle, ${SIDEBAR_ROWS}`;
@@ -94,7 +98,7 @@ function rowOf(element: Element): HTMLElement | null {
   const row = element.closest<HTMLElement>(".tree-document, .recent-link, .tree-row, .pane-toggle");
   return row?.matches(".tree-document, .recent-link, .pane-toggle")
     ? row
-    : (row?.querySelector<HTMLElement>("button.tree-root, a.tree-label") ?? null);
+    : (row?.querySelector<HTMLElement>(".tree-label:is(a, button)") ?? null);
 }
 
 /** ↑/↓: the previous or next header or visible row, all the panes as one flat list. */
@@ -131,6 +135,10 @@ type RowMenu = {
   noteId: string | null;
   /** The connected folder the row is the root of (`data-folder-id`), if it is one. */
   folderId: string | null;
+  /** The tag the row is the folder of (`data-tag`), if it is one. */
+  tag: string | null;
+  /** The share the row is, in the Share pane (`data-share-id`), if it is one. */
+  shareId: string | null;
 };
 
 /**
@@ -147,7 +155,8 @@ function rowMenuAt(target: EventTarget | null, x: number, y: number): RowMenu | 
     x = box.left;
     y = box.bottom;
   }
-  return { x, y, row, noteId: row.dataset.noteId ?? null, folderId: row.dataset.folderId ?? null };
+  const { noteId = null, folderId = null, tag = null, shareId = null } = row.dataset;
+  return { x, y, row, noteId, folderId, tag, shareId };
 }
 
 /** The row's name, as its menu is named. */
@@ -195,9 +204,9 @@ function useNoteDeletion(store: NoteRepository, currentNoteId: string | null) {
   return { deleteNote, failure };
 }
 
-type PaneId = "recent" | "details";
+type PaneId = "share" | "recent" | "details";
 
-const PANES: readonly PaneId[] = ["recent", "details"];
+const PANES: readonly PaneId[] = ["share", "recent", "details"];
 
 const FOLDED_KEY = "konspecter.sidebar.folded";
 
@@ -233,8 +242,9 @@ export function withShortcut(label: string, keys: string): string {
 
 /**
  * The left panel: controls, the tag tree (always open, without a header), then
- * two foldable panes: the recently edited notes and the open note's details
- * (rendered there by the note page). What is folded is remembered on the device.
+ * the foldable panes: what is shared, once something is (ADR-036), the
+ * recently edited notes, and the open note's details (rendered there by the
+ * note page). What is folded is remembered on the device.
  */
 export const Sidebar = memo(function Sidebar({
   store,
@@ -243,6 +253,7 @@ export const Sidebar = memo(function Sidebar({
   roots,
   open,
   currentNoteId,
+  currentSharedId = null,
   activeTag,
   newNote,
   tagNames,
@@ -254,6 +265,8 @@ export const Sidebar = memo(function Sidebar({
 }: SidebarProps) {
   const library = useSyncExternalStore(catalog.subscribe, catalog.getSnapshot);
   const secrets = useSecrets();
+  const sharing = useSharing();
+  const sharesShown = sharing !== null && hasShares(sharing);
   const allNotes = library.status === "ready" ? library.notes : null;
   // With the secrets hidden, their notes are found only by a search (ADR-034).
   const notes = useMemo(() => allNotes && navigable(secrets, allNotes), [allNotes, secrets]);
@@ -363,16 +376,59 @@ export const Sidebar = memo(function Sidebar({
         },
       });
     }
+    const received = sharing?.index.received.find((share) => share.id === target.shareId);
+    const own = sharing?.index.mine.find((share) => share.id === target.shareId);
     const items: ContextMenuItem[] = [
       {
-        label: t("sidebar.open"),
+        // A person, or a tag someone shares, has no page: its name folds it (ADR-036).
+        label:
+          target.row.getAttribute("aria-expanded") === "true"
+            ? t("tree.collapseFolder", { folder: target.row.textContent.trim() })
+            : t("sidebar.open"),
         // As a click on the row: it opens, a folder unfolds, a narrow sidebar closes.
         onSelect: () => {
           target.row.click();
         },
       },
     ];
+    if (sharing && received) {
+      items.push({
+        label: t("share.leave"),
+        danger: true,
+        onSelect: () => {
+          sharing.leave(received, shareTitle(received) || t("note.untitled"));
+        },
+      });
+      return items;
+    }
     const note = target.noteId === null ? undefined : notes?.find((n) => n.id === target.noteId);
+    const { tag } = target;
+    // A secret tag has nothing to share: its notes are left out (ADR-036).
+    if (sharing && tag !== null && !secrets.secrets.tags.includes(tag)) {
+      items.push({
+        label: t("share.menu"),
+        onSelect: () => {
+          sharing.share({ tag, title: `#${tag}` });
+        },
+      });
+    }
+    if (sharing && note) {
+      items.push({
+        label: t("share.menu"),
+        onSelect: () => {
+          sharing.share({ noteId: note.id, title: summaryTitle(note) });
+        },
+      });
+    }
+    if (sharing && own) {
+      const title = own.tag === null && note ? summaryTitle(note) : shareTitle(own);
+      items.push({
+        label: t("share.unshare"),
+        onSelect: () => {
+          sharing.unshare(own, title || t("note.untitled"));
+        },
+      });
+    }
     if (note) {
       items.push({
         label: t("sidebar.delete"),
@@ -456,6 +512,7 @@ export const Sidebar = memo(function Sidebar({
         ref={setPanes}
         className="sidebar-panes"
         data-recent={folded.has("recent") ? "folded" : "open"}
+        data-share={sharesShown && !folded.has("share") ? "open" : "folded"}
         onKeyDown={moveBetweenRows}
         onClick={focusClickedRow}
         onContextMenu={openMenu}
@@ -471,6 +528,29 @@ export const Sidebar = memo(function Sidebar({
           tagNames={tagNames}
           headings={treeHeadings === "shown"}
         />
+        {sharesShown && (
+          <SidebarPane
+            title={t("sidebar.share")}
+            className="share-pane"
+            landmark
+            open={!folded.has("share")}
+            onToggle={() => {
+              toggle("share");
+            }}
+          >
+            <SidebarShares
+              sharing={sharing}
+              store={store}
+              library={library}
+              allNotes={allNotes ?? []}
+              notes={notes ?? []}
+              secretNotes={secretNotes}
+              currentNoteId={currentNoteId}
+              currentSharedId={currentSharedId}
+              tagNames={tagNames}
+            />
+          </SidebarPane>
+        )}
         <SidebarPane
           title={t("sidebar.recent")}
           className="recent-pane"

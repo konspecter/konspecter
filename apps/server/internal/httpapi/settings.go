@@ -111,10 +111,12 @@ func (a *api) deleteAccount(w http.ResponseWriter, r *http.Request, session auth
 	if !a.forgetBilling(w, r, session.User.ID) {
 		return
 	}
+	readers := a.shareReaders(r, session.User.ID)
 	if err := a.accounts.Store.DeleteAccount(r.Context(), session.User.ID); err != nil {
 		a.internalError(w, r, err)
 		return
 	}
+	a.publish(readers)
 	a.hub.end(session.User.ID, "")
 	a.clearSessionCookie(w)
 	w.WriteHeader(http.StatusNoContent)

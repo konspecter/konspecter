@@ -1,5 +1,6 @@
 import {
   memo,
+  use,
   useEffect,
   useMemo,
   useRef,
@@ -13,7 +14,7 @@ import { Link } from "react-router";
 import type { NoteSummary } from "../../application/notes/note-catalog";
 import type { PinKey } from "../../domain/document/document";
 import { outlineTree, type OutlineNode } from "../../domain/document/outline";
-import { tagTreeContains, type Tag, type TagNode } from "../../domain/tag/tags";
+import { tagTreeContains, type TagNode } from "../../domain/tag/tags";
 import {
   ChevronIcon,
   DocumentIcon,
@@ -24,6 +25,7 @@ import {
 import { isMac } from "../app/shortcuts";
 import { headingPath } from "./note-heading";
 import { summaryTitle } from "./note-title";
+import { TreeLinksContext } from "./tree-links";
 import { isSecret, useSecrets } from "./secrets";
 import { t, tn } from "../i18n/i18n";
 
@@ -47,11 +49,6 @@ type TagTreeViewProps = {
   /** The root's name, when the tree is under one; ← goes there. */
   parent?: RefObject<HTMLElement | null>;
 };
-
-/** The note list filtered to the tag (a search for `#tag`). */
-function tagPath(tag: Tag): string {
-  return `/?q=${encodeURIComponent(`#${tag.name}`)}`;
-}
 
 /**
  * The tags as a project tree: each tag is a folder holding its child tags,
@@ -105,10 +102,14 @@ export function TagTreeView({
 }
 
 type FolderRootProps = {
-  /** The folder's id, on its row for the context menu. */
-  id: string;
-  /** Its alias, or its own name. */
+  /** The folder's id, on its row for the context menu; none for a person's root. */
+  id?: string;
+  /** Its alias, or its own name; the person's name. */
   label: string;
+  /** More about it, as a tooltip (a person's address). */
+  title?: string | undefined;
+  /** In place of the folder: a person, in the Share pane (ADR-036). */
+  icon?: ReactNode;
   /** False while the folder cannot be opened: it has nothing under it. */
   available: boolean;
   expanded: boolean;
@@ -119,11 +120,14 @@ type FolderRootProps = {
 
 /**
  * A connected folder at the root of the tree, when there are several
- * (ADR-030): its tags and notes under it. Its name folds and unfolds it.
+ * (ADR-030): its tags and notes under it. Its name folds and unfolds it. So
+ * is a person in the Share pane, with what is shared.
  */
 export function FolderRoot({
   id,
   label,
+  title,
+  icon,
   available,
   expanded,
   onExpandedChange,
@@ -152,13 +156,14 @@ export function FolderRoot({
           }}
         >
           <ChevronIcon />
-          {open ? <FolderOpenIcon /> : <FolderIcon />}
+          {icon ?? (open ? <FolderOpenIcon /> : <FolderIcon />)}
         </button>
         <button
           ref={name}
           type="button"
           className="tree-label tree-root"
-          data-folder-id={id}
+          {...(id === undefined ? {} : { "data-folder-id": id })}
+          title={title}
           aria-expanded={open}
           onClick={() => {
             if (available) onExpandedChange(!open);
@@ -187,6 +192,8 @@ type TagFolderProps = {
   currentNoteId: string | null;
   headings: boolean;
   loadNotes: TagTreeViewProps["loadNotes"];
+  /** The share the folder is, in the Share pane: its menu can end it. */
+  shareId?: string;
 };
 
 /** The arrow key pressed alone, if it is ← or →. */
@@ -224,7 +231,8 @@ function branchKeys(event: KeyboardEvent, branch: Branch, up: (event: KeyboardEv
   }
   event.preventDefault();
   if (key === "right") {
-    if (branch.expanded) branch.group.current?.querySelector<HTMLElement>("a")?.focus();
+    if (branch.expanded)
+      branch.group.current?.querySelector<HTMLElement>("a, button.tree-label")?.focus();
     else branch.setExpanded(true);
   } else {
     branch.setExpanded(false);
@@ -239,7 +247,8 @@ function toLabel(event: KeyboardEvent, label: RefObject<HTMLElement | null>) {
   label.current?.focus();
 }
 
-function TagFolder({
+/** A tag's folder in the tree, with the folders and notes in it. */
+export function TagFolder({
   node,
   chain,
   depth,
@@ -248,9 +257,11 @@ function TagFolder({
   currentNoteId,
   headings,
   loadNotes,
+  shareId,
 }: TagFolderProps) {
   const { tag, noteIds } = node;
-  const label = useRef<HTMLAnchorElement>(null);
+  const links = use(TreeLinksContext);
+  const label = useRef<HTMLElement>(null);
   const group = useRef<HTMLUListElement>(null);
   const [expanded, setExpanded] = useState(
     activeTag !== null && (activeTag === tag.name || tagTreeContains(node, activeTag)),
@@ -297,19 +308,41 @@ function TagFolder({
           <ChevronIcon />
           {expanded ? <FolderOpenIcon /> : <FolderIcon />}
         </button>
-        <Link
-          ref={label}
-          to={tagPath(tag)}
-          // A new note made from the list it opens starts with this chain (`new-note.ts`).
-          state={{ tagChain: chain }}
-          className="tree-label"
-          {...(activeTag === tag.name ? { "aria-current": "page" } : {})}
-          onClick={() => {
-            setExpanded(true);
-          }}
-        >
-          {node.label}
-        </Link>
+        {links.tag ? (
+          <Link
+            ref={(element) => {
+              label.current = element;
+            }}
+            to={links.tag(tag)}
+            // A new note made from the list it opens starts with this chain (`new-note.ts`).
+            state={{ tagChain: chain }}
+            className="tree-label"
+            // The sidebar's context menu shares the tag, and ends its share (`Sidebar.tsx`).
+            data-tag={tag.name}
+            data-share-id={shareId}
+            {...(activeTag === tag.name ? { "aria-current": "page" } : {})}
+            onClick={() => {
+              setExpanded(true);
+            }}
+          >
+            {node.label}
+          </Link>
+        ) : (
+          <button
+            ref={(element) => {
+              label.current = element;
+            }}
+            type="button"
+            className="tree-label"
+            data-share-id={shareId}
+            aria-expanded={expanded}
+            onClick={() => {
+              setExpanded(!expanded);
+            }}
+          >
+            {node.label}
+          </button>
+        )}
         <span className="tree-count" aria-label={tn("tree.notes", node.count)}>
           {node.count}
         </span>
@@ -358,6 +391,7 @@ export const TreeDocument = memo(function TreeDocument({
   className,
   pin,
   headings = false,
+  shareId,
   onKeyDown,
 }: {
   note: NoteSummary;
@@ -369,11 +403,14 @@ export const TreeDocument = memo(function TreeDocument({
   pin?: PinKey;
   /** The note lists its headings under it. */
   headings?: boolean;
+  /** The share the note is, in the Share pane: its menu can end it. */
+  shareId?: string;
   /** ← in a folder goes to the folder's name. */
   onKeyDown?: (event: KeyboardEvent) => void;
 }) {
   // A secret note's headings are its text: they stay behind its PIN (ADR-034).
   const secret = isSecret(useSecrets(), note.tags);
+  const links = use(TreeLinksContext);
   const outline = useMemo(
     () => (headings && !secret ? outlineTree(note.headings) : []),
     [headings, secret, note.headings],
@@ -392,9 +429,10 @@ export const TreeDocument = memo(function TreeDocument({
   return (
     <li>
       <Link
-        to={`/conspects/${encodeURIComponent(note.id)}`}
+        to={links.note(note.id)}
         // The sidebar's context menu offers to delete the note (`Sidebar.tsx`).
         data-note-id={note.id}
+        data-share-id={shareId}
         className={className ? `tree-row tree-document ${className}` : "tree-row tree-document"}
         style={indent(depth)}
         {...(current ? { "aria-current": "page" } : {})}
@@ -414,6 +452,37 @@ export const TreeDocument = memo(function TreeDocument({
     </li>
   );
 });
+
+/** Something shared whose text is not on this device (a folder not mounted, a copy to come). */
+export function MissingDocument({
+  title,
+  hint,
+  depth,
+  shareId,
+  onOpen,
+}: {
+  title: string;
+  hint: string;
+  depth: number;
+  shareId: string;
+  onOpen?: () => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        className="tree-row tree-document tree-missing"
+        style={indent(depth)}
+        data-share-id={shareId}
+        title={hint}
+        onClick={onOpen}
+      >
+        <DocumentIcon />
+        <span className="tree-label">{title}</span>
+      </button>
+    </li>
+  );
+}
 
 type OutlinedDocumentProps = {
   note: NoteSummary;

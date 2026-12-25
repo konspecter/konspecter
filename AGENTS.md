@@ -92,6 +92,7 @@ All planned phases are done. New work needs a new plan in `.claude/plans/`.
 | Sync PIN   | Secrets settings sync sealed; a forgotten PIN is reset on the site (035)    | Done   |
 | Delete ask | Deleting a selection of 4+ words asks first; the number is set at build     | Done   |
 | Undo bar   | Phones: Undo, then Redo, above Edit in the editor's bar; both editors       | Done   |
+| Sharing    | Share a conspect or a tag, read only: invitations, inbox, Share pane (036)  | Done   |
 | What's new | The update line's "What's new?": the changelog in en/ru, Update or Cancel   | Done   |
 
 Where the packages are described: UI architecture: `docs/architecture/ui.md`; languages:
@@ -105,8 +106,9 @@ over by QR code (ADR-025), the canonical domain with an address per language (AD
 pins in the frontmatter (ADR-027), tags suggested as they are typed (ADR-028), disconnecting
 and wiping a device (ADR-029), several library folders at once (ADR-030), folders that sync
 by name (ADR-031), a disconnected folder leaving every device (ADR-032), spoilers that blur
-phrases on screen (ADR-033), secret tags that hide notes behind a PIN (ADR-034) and the
-Secrets settings synced, with a forgotten PIN reset on the site (ADR-035).
+phrases on screen (ADR-033), secret tags that hide notes behind a PIN (ADR-034), the
+Secrets settings synced, with a forgotten PIN reset on the site (ADR-035), and conspects and
+tags shared as readable copies (ADR-036).
 
 ## Working rules
 
@@ -155,7 +157,7 @@ release a language has no section for.
 apps/web/                 React + Vite web app (the shared UI for all clients)
   src/main.tsx            entry point (opens storage, picks the library, root render)
   src/application/        NoteRepository port, note catalog, autosave (notes/), import and export (library/)
-  src/domain/             pure domain rules (document/, note/, reading/, search/, settings/, sync/, tag/)
+  src/domain/             pure domain rules (document/, note/, reading/, search/, settings/, share/, sync/, tag/)
   src/infrastructure/     IndexedDB storage (storage/), search index (search/), API client
                           (http/, the one place notes are encrypted), sync engine and device sign-in
                           (sync/), desktop bridge (desktop/), File Mode (folder/),
@@ -175,7 +177,7 @@ apps/desktop/             Tauri 2 desktop shell around apps/web
 apps/server/              Go HTTP server (module konspecter/server)
   cmd/server/             entry point (serve, migrate, create-user, create-token, revoke-tokens,
                           set-quota)
-  internal/               config (env + .env), notes, keys, auth, accounts, devices, oauth, mail,
+  internal/               config (env + .env), notes, keys, shares, auth, accounts, devices, oauth, mail,
                           entitlements (paid sync: whether an account may sync),
                           httpapi, storage/postgres
   migrations/             embedded SQL migrations

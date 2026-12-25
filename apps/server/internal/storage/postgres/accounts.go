@@ -274,11 +274,22 @@ func scanAccount(row pgx.Row) (accounts.Account, error) {
 }
 
 // DeleteAccount deletes the user and everything that belongs to it: notes,
-// the change log, sessions, devices, identities and open email codes.
+// the change log, sessions, devices, identities, shares and open email codes.
 func (db *DB) DeleteAccount(ctx context.Context, userID string) error {
 	return pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+		if err := lockUser(ctx, tx, userID); err != nil {
+			return err
+		}
+		owners, err := leaveShares(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		readers, err := dropShares(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
 		var email string
-		err := tx.QueryRow(ctx, `DELETE FROM users WHERE id = $1 RETURNING email`, userID).Scan(&email)
+		err = tx.QueryRow(ctx, `DELETE FROM users WHERE id = $1 RETURNING email`, userID).Scan(&email)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrUserNotFound
 		}
@@ -288,6 +299,13 @@ func (db *DB) DeleteAccount(ctx context.Context, userID string) error {
 		// Codes are keyed by address, not by user (they may create one).
 		if _, err := tx.Exec(ctx, `DELETE FROM email_codes WHERE email = $1`, email); err != nil {
 			return fmt.Errorf("delete email codes: %w", err)
+		}
+		// The user's own revision goes last: moving them all takes the locks in order.
+		if err := moveShares(ctx, tx, append(append(readers, owners...), userID)); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM share_revisions WHERE user_id = $1`, userID); err != nil {
+			return fmt.Errorf("delete shares revision: %w", err)
 		}
 		return nil
 	})

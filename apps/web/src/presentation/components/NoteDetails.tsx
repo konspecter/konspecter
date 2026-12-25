@@ -19,6 +19,7 @@ import {
   DownloadIcon,
   ExternalIcon,
   RevealIcon,
+  ShareIcon,
   TitleCoverIcon,
   TrashIcon,
 } from "@konspecter/ui/icons";
@@ -26,6 +27,7 @@ import { NoteDate } from "./NoteDate";
 import { displayTitle } from "./note-title";
 import { t, tn } from "../i18n/i18n";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { useSharing, type ShareTarget } from "./share-context";
 import { isEmbeddedCover, uploadedCoverLabel } from "./CoverImage";
 import { ColorPicker } from "./ColorPicker";
 
@@ -66,6 +68,10 @@ export function NoteDetails({
     setFailure({ error, deleting: false });
   };
   const read = note ? readNote(note) : null;
+  const sharing = useSharing();
+  const shareTarget: ShareTarget | null =
+    note && read ? { noteId: note.id, title: displayTitle(read) } : null;
+  const shared = sharing && shareTarget && sharing.shareOf(shareTarget);
   // The colour just picked, shown until the save it made comes back as `note`.
   const [picked, setPicked] = useState<{ color: string | null; markdown: string } | null>(null);
   const color =
@@ -151,6 +157,9 @@ export function NoteDetails({
     } else {
       rows.push([t("details.frontmatter"), t("details.unreadable")]);
     }
+    if (shared) {
+      rows.push([t("details.shared"), tn("details.sharedWith", shared.people.length)]);
+    }
     if (store.reveal) rows.push([t("details.file"), store.fileOf?.(note.id) ?? note.id]);
   }
 
@@ -188,6 +197,19 @@ export function NoteDetails({
         >
           <TitleCoverIcon />
         </button>
+        {sharing && shareTarget && (
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={t("details.share")}
+            title={t("details.share")}
+            onClick={() => {
+              sharing.share(shareTarget);
+            }}
+          >
+            <ShareIcon />
+          </button>
+        )}
         {note && !store.openExternally && (
           <button
             type="button"

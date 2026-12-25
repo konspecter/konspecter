@@ -193,7 +193,7 @@ job_android() {
 }
 
 job_e2e() {
-  local url server_pid="" site_pid="" token mail_log="$logs/e2e-server.log" bin="$logs/server"
+  local url server_pid="" site_pid="" token friend mail_log="$logs/e2e-server.log" bin="$logs/server"
   run port_free "${e2e_server_addr##*:}" || return
   run port_free "$e2e_site_port" || return
   run port_free "$e2e_preview_port" || return
@@ -213,13 +213,15 @@ job_e2e() {
 
   if run at apps/server go build -o "$bin" ./cmd/server &&
     token="$("$bin" create-user -email e2e@example.com | awk '/^token/{print $2}')" &&
-    [ -n "$token" ]; then
+    friend="$("$bin" create-user -email friend@example.com | awk '/^token/{print $2}')" &&
+    [ -n "$token" ] && [ -n "$friend" ]; then
     "$bin" serve >"$mail_log" 2>&1 &
     server_pid=$!
     pnpm dev:site >"$logs/e2e-site.log" 2>&1 &
     site_pid=$!
     if run wait_for "http://$e2e_server_addr/" && run wait_for "http://localhost:$e2e_site_port/"; then
       run env KONSPECTER_E2E_URL="http://$e2e_server_addr" KONSPECTER_E2E_TOKEN="$token" \
+        KONSPECTER_E2E_FRIEND_TOKEN="$friend" \
         KONSPECTER_E2E_SITE_URL="http://localhost:$e2e_site_port" \
         KONSPECTER_E2E_MAIL_LOG="$mail_log" pnpm e2e
     fi

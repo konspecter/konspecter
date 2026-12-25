@@ -55,7 +55,7 @@ the last-write-wins rule already runs on the clients, so the server never needs 
 
 ## Consequences
 
-- The server, its database and its backups hold no note text. Losing both the passphrase
+- The server, its database and its backups hold no note text (except what is shared, see below). Losing both the passphrase
   and the recovery key loses the server's copies (the devices still have theirs); there is
   no way to recover them for the person.
 - **Metadata is still visible:** note ids, sizes, revision counts and timing. The server
@@ -63,8 +63,9 @@ the last-write-wins rule already runs on the clients, so the server never needs 
 - The site's encryption page runs JavaScript the server serves, so a malicious server
   could serve a page that captures the passphrase. Unlocking inside the packaged apps
   (desktop, mobile), whose code does not come from the server, is the stronger path.
-- Server-side search, sharing and web previews of notes are impossible by design.
-  Collaboration is out of scope anyway.
+- Server-side search and web previews of notes are impossible by design. Sharing was too, until
+  [ADR-036](ADR-036-sharing.md): of what the owner shares, and only of that, the server also
+  keeps a readable copy. Collaboration is out of scope anyway.
 - A note that fails to decrypt stops the sync cycle with an error rather than being
   skipped silently.
 

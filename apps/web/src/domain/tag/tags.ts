@@ -257,6 +257,53 @@ export function tagTree(
   return tree.map((each) => node(each).node);
 }
 
+/**
+ * One tag's folder as if the tag were at the root: a shared tag (ADR-036).
+ * Every note with the tag is in it or below it, wherever its chains hang in
+ * the whole tree: `#dev#java` and `#java#streams` give java and, under it,
+ * streams. Empty when no note has the tag.
+ */
+export function tagBranch(
+  entries: readonly { tag: Tag; spelling?: string; chains?: readonly NoteChain[] }[],
+  name: string,
+  { capitalize = false }: { capitalize?: boolean } = {},
+): TagNode {
+  const spellings = new Map(entries.map((entry) => [entry.tag.name, entry.spelling]));
+  const parents = new Map<string, Set<string>>([[name, new Set()]]);
+  const chains = new Map<string, NoteChain[]>();
+  for (const { noteId, tags } of entries.flatMap((entry) => entry.chains ?? [])) {
+    const start = tags.indexOf(name);
+    if (start === -1) continue;
+    const below = tags.slice(start);
+    below.forEach((tag, index) => {
+      const above = below[index - 1];
+      const known = parents.get(tag) ?? new Set<string>();
+      if (above !== undefined && tag !== name) known.add(above);
+      parents.set(tag, known);
+    });
+    const last = below.at(-1) ?? name;
+    chains.set(last, [...(chains.get(last) ?? []), { noteId, tags: below }]);
+  }
+  const tree = tagTree(
+    [...parents].map(([tag, above]) => ({
+      tag: { name: tag },
+      spelling: spellings.get(tag) ?? tag,
+      parents: [...above],
+      chains: chains.get(tag) ?? [],
+    })),
+    { capitalize },
+  );
+  return (
+    tree.find((node) => node.tag.name === name) ?? {
+      tag: { name },
+      label: tagLabel(name, capitalize),
+      count: 0,
+      noteIds: [],
+      children: [],
+    }
+  );
+}
+
 function endsWith(path: readonly string[], end: readonly string[]): boolean {
   const offset = path.length - end.length;
   return offset >= 0 && end.every((name, index) => path[offset + index] === name);

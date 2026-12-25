@@ -12,7 +12,7 @@ import { day, durationText, money, periodText, type Plans } from "./subscription
  */
 
 /** When the texts last changed. */
-export const LEGAL_UPDATED = "2026-10-20";
+export const LEGAL_UPDATED = "2026-12-25";
 
 export interface LegalSection {
   readonly id: string;
@@ -153,6 +153,7 @@ function termsEn(c: LegalContext): LegalDocument {
         paragraphs: [
           "Konspecter is a notebook. The apps keep your conspects on your devices and work without an account. An account on this server adds sync: the conspects are kept in step between your devices, through the server.",
           "Conspects are encrypted on your devices before they are synced, with a key only your passphrase opens. The server stores them encrypted and cannot read them.",
+          "You may share a conspect, or every conspect with a tag, with people you name. The server then also keeps a readable copy of what you share, for those people, until you stop sharing it. Share only what you have the right to show others.",
           ...(c.quota === null
             ? []
             : [
@@ -266,6 +267,7 @@ function termsRu(c: LegalContext): LegalDocument {
         paragraphs: [
           "Konspecter — записная книжка. Приложения хранят конспекты на ваших устройствах и работают без аккаунта. Аккаунт на этом сервере добавляет синхронизацию: конспекты одинаковы на всех ваших устройствах.",
           "Конспекты шифруются на устройствах до синхронизации ключом, который открывает только ваш пароль шифрования. Сервер хранит их зашифрованными и прочитать не может.",
+          "Конспектом или всеми конспектами с тегом можно поделиться с людьми, которых вы укажете. Тогда сервер хранит ещё и читаемую копию того, чем вы делитесь, для этих людей, пока вы не закроете доступ. Делитесь только тем, что вправе показывать другим.",
           ...(c.quota === null
             ? []
             : [
@@ -396,7 +398,7 @@ function privacyEn(c: LegalContext): LegalDocument {
   const paid = c.plans.paid;
   return {
     title: "Privacy policy",
-    lead: `How ${name} handles personal data on ${c.host}. In short: the conspects are encrypted so that nobody but you can read them, the rest is kept only to run your account, and nothing is sold or shown to advertisers.`,
+    lead: `How ${name} handles personal data on ${c.host}. In short: the conspects are encrypted so that nobody but you can read them, except those you choose to share, the rest is kept only to run your account, and nothing is sold or shown to advertisers.`,
     sections: [
       {
         id: "data",
@@ -405,6 +407,7 @@ function privacyEn(c: LegalContext): LegalDocument {
           "Your account: the email address, the name you may give, a password hash if you set a password, and the services you sign in with (Google, Yandex and so on).",
           "Your devices: their names, platforms and app versions, and when they last synced.",
           "Your conspects, encrypted on your devices with a key only your passphrase opens. The server keeps them and the key, locked, and can read neither.",
+          "What you share: a readable copy of each conspect you share, or that has a tag you share, its title, and the email addresses or account IDs of the people you share it with. These are not end-to-end encrypted.",
           ...(paid
             ? [
                 "Your subscription: its price and period, the payments (amount, date, status) and the payment service's references. Card details are handled by the payment service and never reach the server.",
@@ -424,6 +427,7 @@ function privacyEn(c: LegalContext): LegalDocument {
         id: "sharing",
         title: "3. Who else sees it",
         paragraphs: [
+          "The people you share a conspect or a tag with see its text once they accept, and your name and email address with the invitation. You see their name and email address once they accept.",
           paid
             ? `The payment services${gatewaysAfter(c)} get what a payment needs: the amount and your email address. They process your card under their own privacy policies.`
             : "No payment service is involved.",
@@ -443,6 +447,7 @@ function privacyEn(c: LegalContext): LegalDocument {
               : ""}
             . Logs are kept for a few weeks.
           </>,
+          "The readable copy of a shared conspect is deleted when you stop sharing it. It may stay in the server's backups until they are replaced, and people may have kept what they read.",
         ],
       },
       {
@@ -478,7 +483,7 @@ function privacyRu(c: LegalContext): LegalDocument {
   const paid = c.plans.paid;
   return {
     title: "Политика конфиденциальности",
-    lead: `Как ${name} (далее — «Оператор») обрабатывает персональные данные на ${c.host} в соответствии с Федеральным законом № 152-ФЗ «О персональных данных». Коротко: конспекты зашифрованы так, что прочитать их можете только вы, остальное хранится только для работы аккаунта, ничего не продаётся и не показывается рекламодателям.`,
+    lead: `Как ${name} (далее — «Оператор») обрабатывает персональные данные на ${c.host} в соответствии с Федеральным законом № 152-ФЗ «О персональных данных». Коротко: конспекты зашифрованы так, что прочитать их можете только вы (кроме тех, которыми вы сами поделились), остальное хранится только для работы аккаунта, ничего не продаётся и не показывается рекламодателям.`,
     sections: [
       {
         id: "data",
@@ -487,6 +492,7 @@ function privacyRu(c: LegalContext): LegalDocument {
           "Аккаунт: адрес электронной почты, имя, если вы его указали, хеш пароля, если вы задали пароль, и сервисы, через которые вы входите (Google, Яндекс и другие).",
           "Устройства: их названия, платформы и версии приложения, время последней синхронизации.",
           "Конспекты, зашифрованные на ваших устройствах ключом, который открывает только ваш пароль шифрования. Сервер хранит их и ключ в запертом виде и не может прочитать ни то, ни другое.",
+          "То, чем вы делитесь: читаемая копия каждого конспекта, которым вы поделились или у которого есть тег, которым вы поделились, его название, а также адреса электронной почты или ID аккаунтов людей, которым открыт доступ. Эти данные не защищены сквозным шифрованием.",
           ...(paid
             ? [
                 "Подписка: цена и период, платежи (сумма, дата, статус) и номера платежей в платёжном сервисе. Данные карты обрабатывает платёжный сервис; на сервер они не попадают.",
@@ -506,6 +512,7 @@ function privacyRu(c: LegalContext): LegalDocument {
         id: "sharing",
         title: "3. Кому передаются",
         paragraphs: [
+          "Люди, с которыми вы поделились конспектом или тегом, видят его текст, когда примут приглашение, а вместе с приглашением — ваше имя и адрес электронной почты. Вы видите их имя и адрес, когда они примут приглашение.",
           paid
             ? `Платёжные сервисы${gatewaysAfter(c)} получают то, что нужно для оплаты: сумму и адрес электронной почты. Карту они обрабатывают по своим политикам.`
             : "Платёжные сервисы не используются.",
@@ -525,6 +532,7 @@ function privacyRu(c: LegalContext): LegalDocument {
               : ""}
             . Журналы хранятся несколько недель.
           </>,
+          "Читаемая копия удаляется, когда вы закрываете доступ. В резервных копиях сервера она может оставаться до их замены, а люди могли сохранить то, что прочитали.",
         ],
       },
       {
